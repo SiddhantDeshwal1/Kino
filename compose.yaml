@@ -29,7 +29,7 @@ services:
       - /dev/net/tun:/dev/net/tun
     ports:
       # Localhost loopback mappings for direct access
-      - "127.0.0.1:3000:3000"   # Central Cockpit Dashboard
+      - "127.0.0.1:3010:3010"   # Central Cockpit Dashboard
       - "127.0.0.1:8096:8096"   # Jellyfin Cinema
       - "127.0.0.1:5055:5055"   # Seerr Media Discovery
     cap_add:
@@ -55,10 +55,10 @@ services:
       - ./dashboard:/app:ro,Z
       - /run/user/1000/podman:/run/podman:ro
       - ${SERVER_DATA_DIR:-./data}/dashboard:/data/dashboard:Z
-      - ${ALPHA_MOUNT_POINT:-/run/media/banana/Alpha}:/media/alpha:ro
+      - ${ALPHA_MOUNT_POINT:-${SERVER_DATA_DIR:-./data}}:/media/alpha:ro
       - ${SERVER_DATA_DIR:-./data}/sandbox/logs:/logs:ro,Z
     environment:
-      - PORT=3000
+      - PORT=3010
       - TS_HOSTNAME=${TS_HOSTNAME:-alpha-prod-orbit}
       - ALPHA_MOUNT_POINT=/media/alpha
       - SERVER_DATA_DIR=/data

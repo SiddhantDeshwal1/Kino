@@ -92,8 +92,7 @@ function getAlphaPath() {
   const candidates = [
     process.env.ALPHA_MOUNT_POINT,
     '/media/alpha',
-    `/run/media/${process.env.USER || 'banana'}/Alpha`,
-    '/run/media/banana/Alpha'
+    process.env.SERVER_DATA_DIR
   ].filter(Boolean);
   for (const c of candidates) {
     try {
@@ -109,10 +108,7 @@ function getLogsDir() {
     '/logs',
     process.env.SERVER_DATA_DIR ? path.join(process.env.SERVER_DATA_DIR, 'sandbox/logs') : null,
     path.join(__dirname, '../data/sandbox/logs'),
-    '/run/media/banana/Alpha/project/alpha/alpha-prod-orbit/data/sandbox/logs',
-    path.join(__dirname, '../../serverData/sandbox/logs'),
-    '/run/media/banana/Alpha/server/serverData/sandbox/logs'
-  ].filter(Boolean);
+      ].filter(Boolean);
   for (const c of candidates) {
     try {
       if (fs.existsSync(c)) return c;

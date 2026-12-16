@@ -169,8 +169,8 @@ else
     podman ps -a --format "{{.Names}}" 2>/dev/null | grep -E "^(alpha-prod|ghost)-(dashboard|jellyfin|seerr|immich-server|immich-postgres|immich-redis|immich-ml|sftpgo|audiobookshelf)$" | xargs -r podman rm -f >/dev/null 2>&1 || true
     podman rm -f alpha-prod-tailscale ghost-tailscale >/dev/null 2>&1 || true
 
-    # Sweep any remaining containers holding core stack ports (3000, 8096, 5055)
-    PORT_HOLDERS=$(podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3000|8096|5055)->' | awk '{print $1}' || true)
+    # Sweep any remaining containers holding core stack ports (3010, 8096, 5055)
+    PORT_HOLDERS=$(podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3010|8096|5055)->' | awk '{print $1}' || true)
     if [ -n "$PORT_HOLDERS" ]; then
         echo "$PORT_HOLDERS" | xargs -r podman rm -f >/dev/null 2>&1 || true
     fi

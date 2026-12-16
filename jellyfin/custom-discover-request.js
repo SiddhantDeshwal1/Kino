@@ -55,7 +55,7 @@
       }
     }
     const queryStr = qs.toString();
-    return `${proto}//${host}:3000/api/tmdb/proxy?path=${encodeURIComponent(tmdbPath)}${queryStr ? `&${queryStr}` : ''}`;
+    return `${proto}//${host}:3010/api/tmdb/proxy?path=${encodeURIComponent(tmdbPath)}${queryStr ? `&${queryStr}` : ''}`;
   }
 
   const MODAL_ID = 'jellyfinDiscoverModal';

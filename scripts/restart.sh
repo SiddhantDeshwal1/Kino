@@ -48,8 +48,8 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
-ALPHA_MOUNT="${ALPHA_MOUNT_POINT:-/run/media/${USER:-banana}/Alpha}"
 DATA_DIR="${SERVER_DATA_DIR:-$CONFIG_DIR/data}"
+ALPHA_MOUNT="${ALPHA_MOUNT_POINT:-$DATA_DIR}"
 if [[ "$DATA_DIR" != /* ]]; then
     DATA_DIR="$(cd "$CONFIG_DIR" && cd "$DATA_DIR" 2>/dev/null && pwd || echo "$CONFIG_DIR/data")"
 fi
@@ -120,7 +120,9 @@ EOF
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${BLUE}🔍 [1/4] Verifying storage drive mount status...${RESET}"
 DRIVE_MOUNTED=false
-if findmnt -M "$ALPHA_MOUNT" >/dev/null 2>&1; then
+if [[ "$ALPHA_MOUNT" != /run/media/* && "$ALPHA_MOUNT" != /media/* && "$ALPHA_MOUNT" != /mnt/* ]] && [ -d "$ALPHA_MOUNT" ]; then
+    DRIVE_MOUNTED=true
+elif findmnt -M "$ALPHA_MOUNT" >/dev/null 2>&1; then
     DRIVE_MOUNTED=true
 elif mountpoint -q "$ALPHA_MOUNT" 2>/dev/null; then
     DRIVE_MOUNTED=true

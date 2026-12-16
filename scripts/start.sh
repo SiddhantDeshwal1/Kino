@@ -48,8 +48,8 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
-ALPHA_MOUNT="${ALPHA_MOUNT_POINT:-/run/media/${USER:-banana}/Alpha}"
 DATA_DIR="${SERVER_DATA_DIR:-$CONFIG_DIR/data}"
+ALPHA_MOUNT="${ALPHA_MOUNT_POINT:-$DATA_DIR}"
 # Resolve relative paths for DATA_DIR
 if [[ "$DATA_DIR" != /* ]]; then
     DATA_DIR="$(cd "$CONFIG_DIR" && cd "$DATA_DIR" 2>/dev/null && pwd || echo "$CONFIG_DIR/data")"
@@ -76,7 +76,9 @@ EOF
 echo -e "${BOLD}${BLUE}🔍 [1/4] Verifying storage mounts and directory hierarchy...${RESET}"
 
 DRIVE_MOUNTED=false
-if findmnt -M "$ALPHA_MOUNT" >/dev/null 2>&1; then
+if [[ "$ALPHA_MOUNT" != /run/media/* && "$ALPHA_MOUNT" != /media/* && "$ALPHA_MOUNT" != /mnt/* ]] && [ -d "$ALPHA_MOUNT" ]; then
+    DRIVE_MOUNTED=true
+elif findmnt -M "$ALPHA_MOUNT" >/dev/null 2>&1; then
     DRIVE_MOUNTED=true
 elif mountpoint -q "$ALPHA_MOUNT" 2>/dev/null; then
     DRIVE_MOUNTED=true
@@ -197,10 +199,10 @@ if [ "$QUADLET_MODE" = true ]; then
 else
     echo -e "\n${BOLD}${BLUE}🚀 [3/4] Spinning up Alpha Prod Core containers in detached mode...${RESET}"
 
-    # Pre-flight conflict check: ensure core ports (3000, 8096, 5055) and names are clear
+    # Pre-flight conflict check: ensure core ports (3010, 8096, 5055) and names are clear
     LEGACY_GHOST_RUNNING="$(podman ps -a --format "{{.Names}}" 2>/dev/null | grep -E "^ghost-(tailscale|dashboard|jellyfin|seerr|immich|sftpgo|audiobookshelf)" || true)"
     STALE_CORE_DEAD="$(podman ps -a --filter "name=alpha-prod-" --filter "status=created" --filter "status=exited" --format "{{.Names}}" 2>/dev/null || true)"
-    PORT_HOLDERS="$(podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3000|8096|5055)->' | awk '{print $1}' || true)"
+    PORT_HOLDERS="$(podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3010|8096|5055)->' | awk '{print $1}' || true)"
 
     if [ -n "$LEGACY_GHOST_RUNNING" ] || [ -n "$STALE_CORE_DEAD" ] || [ -n "$PORT_HOLDERS" ]; then
         echo -e "  ${YELLOW}➜${RESET} ${DIM}Pre-flight: Realigning container namespaces & releasing ports...${RESET}"
@@ -208,8 +210,8 @@ else
         podman ps -a --format "{{.Names}}" 2>/dev/null | grep -E "^(alpha-prod|ghost)-(dashboard|jellyfin|seerr|immich-server|immich-postgres|immich-redis|immich-ml|sftpgo|audiobookshelf)$" | xargs -r podman rm -f >/dev/null 2>&1 || true
         # Remove network containers
         podman rm -f alpha-prod-tailscale ghost-tailscale >/dev/null 2>&1 || true
-        # Sweep any lingering container holding port 3000, 8096, or 5055
-        podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3000|8096|5055)->' | awk '{print $1}' | xargs -r podman rm -f >/dev/null 2>&1 || true
+        # Sweep any lingering container holding port 3010, 8096, or 5055
+        podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3010|8096|5055)->' | awk '{print $1}' | xargs -r podman rm -f >/dev/null 2>&1 || true
         sleep 1
     fi
 
@@ -227,7 +229,7 @@ else
         podman rm -f alpha-prod-tailscale ghost-tailscale >/dev/null 2>&1 || true
 
         # Sweep any remaining containers holding core stack ports
-        podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3000|8096|5055)->' | awk '{print $1}' | xargs -r podman rm -f >/dev/null 2>&1 || true
+        podman ps -a --format "{{.ID}} {{.Ports}}" 2>/dev/null | grep -E ':(3010|8096|5055)->' | awk '{print $1}' | xargs -r podman rm -f >/dev/null 2>&1 || true
         sleep 1
 
         if ! $COMPOSE_CMD up -d 2>"$COMPOSE_ERR"; then
@@ -366,7 +368,7 @@ ${BOLD}## 🎬 Service Directory & Endpoints${RESET}
 ${DIM}┌──────────────────────────┬──────────┬─────────────────────────────┬───────────────────────────────┐${RESET}
 ${DIM}│${RESET} ${BOLD}SERVICE${RESET}                  ${DIM}│${RESET} ${BOLD}PORT${RESET}     ${DIM}│${RESET} ${BOLD}DIRECT LOOPBACK (LOCAL)${RESET}      ${DIM}│${RESET} ${BOLD}REMOTE MESH (TAILSCALE)${RESET}        ${DIM}│${RESET}
 ${DIM}├──────────────────────────┼──────────┼─────────────────────────────┼───────────────────────────────┤${RESET}
-${DIM}│${RESET} Central Cockpit (UI)     ${DIM}│${RESET} :3000     ${DIM}│${RESET} ${CYAN}http://localhost:3000${RESET}        ${DIM}│${RESET} ${GREEN}http://$TAILSCALE_IP:3000${RESET}       ${DIM}│${RESET}
+${DIM}│${RESET} Central Cockpit (UI)     ${DIM}│${RESET} :3010     ${DIM}│${RESET} ${CYAN}http://localhost:3010${RESET}        ${DIM}│${RESET} ${GREEN}http://$TAILSCALE_IP:3010${RESET}       ${DIM}│${RESET}
 ${DIM}│${RESET} Jellyfin Cinema (4K HW)  ${DIM}│${RESET} :8096     ${DIM}│${RESET} ${CYAN}http://localhost:8096${RESET}        ${DIM}│${RESET} ${GREEN}http://$TAILSCALE_IP:8096${RESET}       ${DIM}│${RESET}
 ${DIM}│${RESET} Seerr Media Discovery    ${DIM}│${RESET} :5055     ${DIM}│${RESET} ${CYAN}http://localhost:5055${RESET}        ${DIM}│${RESET} ${GREEN}http://$TAILSCALE_IP:5055${RESET}       ${DIM}│${RESET}
 ${DIM}└──────────────────────────┴──────────┴─────────────────────────────┴───────────────────────────────┘${RESET}
@@ -386,7 +388,7 @@ ${YELLOW}╭──────────────────────�
 ${YELLOW}│${RESET}  ${BOLD}⚠️  CONTAINERS STARTED BUT TAILSCALE IS AWAITING CONNECTION${RESET}               ${YELLOW}│${RESET}
 ${YELLOW}├────────────────────────────────────────────────────────────────────────────┤${RESET}
 ${YELLOW}│${RESET}  Containers are active locally, but Tailscale has not registered on mesh.  ${YELLOW}│${RESET}
-${YELLOW}│${RESET}  Local access is available: http://localhost:3000                           ${YELLOW}│${RESET}
+${YELLOW}│${RESET}  Local access is available: http://localhost:3010                           ${YELLOW}│${RESET}
 ${YELLOW}│${RESET}  Inspect logs: ${BOLD}podman logs -f ${TS_CONTAINER:-alpha-prod-tailscale}${RESET}                       ${YELLOW}│${RESET}
 ${YELLOW}╰────────────────────────────────────────────────────────────────────────────╯${RESET}
 

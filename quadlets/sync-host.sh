@@ -18,7 +18,7 @@ if ! git fetch --quiet origin main; then
 fi
 target="$(git rev-parse origin/main)"
 current="$(git rev-parse HEAD)"
-if [[ "$target" == "$current" ]]; then exit 0; fi
+if [[ "$target" == "$current" && -f "$STATE_DIR/current-image" ]]; then exit 0; fi
 if [[ -f "$STATE_DIR/failed-sha" && "$(cat "$STATE_DIR/failed-sha")" == "$target" ]]; then
   log "Revision $target failed previously; waiting for a newer revision."
   exit 0
@@ -59,7 +59,7 @@ activate() {
   systemctl --user is-active --quiet alpha-prod-tailscale alpha-prod-dashboard alpha-prod-jellyfin alpha-prod-seerr alpha-prod-gluetun alpha-orbit-supervisor
 }
 log "Activating $target"
-git merge --ff-only --quiet origin/main
+if [[ "$target" != "$current" ]]; then git merge --ff-only --quiet origin/main; fi
 if activate "$image"; then
   printf '%s\n' "$image" > "$STATE_DIR/current-image"
   printf '%s\n' "$target" > "$STATE_DIR/current-sha"

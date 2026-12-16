@@ -10,8 +10,8 @@
  *  3. Live Status Badge: Automatically checks /api/auth/signup-status when
  *     localStorage.getItem('orbit_jf_signup_token') exists, supporting Pending, Approved
  *     (with one-click username prefill helper), and Declined (+ admin note) states.
- *  4. Frosted dx.bi Modal: Dynamic library options via GET :3000/api/auth/signup-options
- *     (with graceful fallback) and validated submission to POST :3000/api/auth/signup-request.
+ *  4. Frosted dx.bi Modal: Dynamic library options via GET :3010/api/auth/signup-options
+ *     (with graceful fallback) and validated submission to POST :3010/api/auth/signup-request.
  */
 
 (function () {
@@ -54,7 +54,7 @@
 
   /**
    * Resolve the Alpha Orbit Dashboard base URL.
-   * Preserves window.location.protocol and window.location.hostname on port 3000,
+   * Preserves window.location.protocol and window.location.hostname on port 3010,
    * unless overridden via window.__ORBIT_DASHBOARD_URL__.
    */
   function getDashboardBaseUrl() {
@@ -64,7 +64,7 @@
     }
     const proto = (window.location && window.location.protocol) || 'http:';
     const host = (window.location && window.location.hostname) || 'localhost';
-    return `${proto}//${host}:3000`;
+    return `${proto}//${host}:3010`;
   }
 
   function getStored(key) {
