@@ -50,7 +50,7 @@ activate() {
   done
   for endpoint in http://127.0.0.1:3010/ http://127.0.0.1:8096/ http://127.0.0.1:5055/; do
     ok=0
-    for attempt in {1..30}; do
+    for _ in {1..30}; do
       if curl --noproxy '*' --silent --fail --max-time 4 --output /dev/null "$endpoint"; then ok=1; break; fi
       sleep 2
     done
