@@ -107,8 +107,8 @@ function getLogsDir() {
   const candidates = [
     '/logs',
     process.env.SERVER_DATA_DIR ? path.join(process.env.SERVER_DATA_DIR, 'sandbox/logs') : null,
-    path.join(__dirname, '../data/sandbox/logs'),
-      ].filter(Boolean);
+    path.join(__dirname, '../data/sandbox/logs')
+  ].filter(Boolean);
   for (const c of candidates) {
     try {
       if (fs.existsSync(c)) return c;
