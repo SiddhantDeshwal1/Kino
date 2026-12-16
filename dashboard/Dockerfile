@@ -9,7 +9,7 @@ COPY server.js ./
 COPY lib ./lib
 COPY public ./public
 
-ENV PORT=3000
-EXPOSE 3000
+ENV PORT=3010
+EXPOSE 3010
 
 CMD ["node", "server.js"]

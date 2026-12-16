@@ -91,6 +91,8 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Keep an explicitly selected release image when loading host settings.
+RELEASE_DASHBOARD_IMAGE="${GHCR_DASHBOARD_IMAGE:-}"
 # Load .env if present
 if [ -f "$ENV_FILE" ]; then
     set -a
@@ -120,7 +122,7 @@ resolve_path() {
 
 DATA_DIR="$(resolve_path "${SERVER_DATA_DIR:-$CONFIG_DIR/data}")"
 MOUNT_POINT="$(resolve_path "${ALPHA_MOUNT_POINT:-$DATA_DIR}")"
-GHCR_DASHBOARD_IMAGE="${GHCR_DASHBOARD_IMAGE:-ghcr.io/your-github-username/alpha-prod-dashboard:latest}"
+GHCR_DASHBOARD_IMAGE="${RELEASE_DASHBOARD_IMAGE:-${GHCR_DASHBOARD_IMAGE:-ghcr.io/your-github-username/alpha-prod-dashboard:latest}}"
 FLARESOLVERR_IMAGE="${FLARESOLVERR_IMAGE:-ghcr.io/flaresolverr/flaresolverr:latest}"
 TS_HOSTNAME="${TS_HOSTNAME:-alpha-prod-orbit}"
 
@@ -302,6 +304,7 @@ ensure_directories() {
     mkdir -p \
         "$DATA_DIR/tailscale" \
         "$DATA_DIR/jellyfin/cache" \
+        "$DATA_DIR/jellyfin/config" \
         "$DATA_DIR/jellyfin/media/Entertainment" \
         "$DATA_DIR/jellyfin/data/JellyBridge" \
         "$DATA_DIR/seerr/media/download/incomplete" \
@@ -312,6 +315,11 @@ ensure_directories() {
         "$DATA_DIR/sandbox/clamav/db" \
         "$DATA_DIR/sandbox/logs" \
         "$DATA_DIR/sandbox/ntfy"
+
+    if [ ! -f "$DATA_DIR/jellyfin/config/config/system.xml" ] && [ -f "$CONFIG_DIR/jellyfin/config/system.xml" ]; then
+        cp -a "$CONFIG_DIR/jellyfin/." "$DATA_DIR/jellyfin/config/"
+        log "INFO" "Copied initial Jellyfin configuration into persistent storage."
+    fi
 
     mkdir -p /var/tmp/jellyfin-cache/transcodes /var/tmp/jellyfin-cache/trickplay
 
@@ -468,7 +476,7 @@ case "$MODE" in
 
         log "INFO" "Enabling user socket, timers, and supervisor service..."
         systemctl --user enable --now podman.socket
-        systemctl --user enable --now podman-auto-update.timer
+        systemctl --user disable --now podman-auto-update.timer 2>/dev/null || true
         systemctl --user enable --now alpha-orbit-git-sync.timer
         systemctl --user enable alpha-orbit-supervisor.service
 

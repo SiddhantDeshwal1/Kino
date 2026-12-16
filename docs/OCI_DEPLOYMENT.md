@@ -82,7 +82,7 @@ swapon --show
 
 ### 2.5 Keep Host Firewall (`firewalld`) & OCI VCN Ports Closed
 
-Do **not** open ports `3000`, `8096`, `5055`, `8081`, `7878`, `8989`, `9696`, `8000`, `8001`, `8003`, `8191`, or `8888` in either `firewalld` or your OCI VCN Security List / Network Security Group.
+Do **not** open ports `3010`, `8096`, `5055`, `8081`, `7878`, `8989`, `9696`, `8000`, `8001`, `8003`, `8191`, or `8888` in either `firewalld` or your OCI VCN Security List / Network Security Group.
 
 Verify `firewalld` only permits SSH (or Cockpit if standard OL9 default — optionally remove unused services):
 
@@ -193,7 +193,7 @@ podman exec alpha-prod-tailscale tailscale ip -4
 
 Access your stack from any device on your Tailnet (replace `<TAILSCALE_IP>`):
 
-- **Mission Control Cockpit:** `http://<TAILSCALE_IP>:3000`
+- **Mission Control Cockpit:** `http://<TAILSCALE_IP>:3010`
 - **Jellyfin Cinema:** `http://<TAILSCALE_IP>:8096`
 - **Seerr Discovery:** `http://<TAILSCALE_IP>:5055`
 
@@ -262,7 +262,7 @@ Every push to `main` publishes both `:latest` and an immutable commit SHA tag `:
    ./quadlets/install-quadlets.sh --sync
    systemctl --user restart alpha-prod-dashboard.service
    ```
-4. Because `:<short-sha>` is an immutable tag, `podman-auto-update` will keep this pinned build running until you switch `GHCR_DASHBOARD_IMAGE` back to `:latest` and re-run `--sync`.
+4. Because `:<short-sha>` is an immutable tag, the Git poller controls dashboard releases; update the Git revision to roll forward again.
 
 ### 5.4 FlareSolverr ARM64 Fallback Note
 
@@ -287,3 +287,33 @@ The default `FLARESOLVERR_IMAGE=ghcr.io/flaresolverr/flaresolverr:latest` publis
   systemctl --user daemon-reload
   ```
   Both `./scripts/start.sh` and `./sandbox/start_sandbox.sh` automatically detect when `alpha-prod-flaresolverr.container` is absent and continue startup without error.
+
+## Coordinated GitHub release polling
+
+`alpha-orbit-git-sync.timer` checks `origin/main` every two minutes. It waits for the
+matching `alpha-prod-dashboard:<short-sha>` image and verifies its full source
+revision label before fast-forwarding the checkout. It renders the Quadlets,
+restarts the core stack, checks HTTP endpoints and systemd units, and restores
+the previous Git revision and dashboard image if activation fails. A failed SHA
+is held in `data/deployment/failed-sha` until a newer commit is published or an
+operator removes that file after fixing the cause. The sandbox services remain
+under supervisor control.
+
+Before enabling this poller on an existing host, preserve the current runtime
+state and make the production checkout clean:
+
+```bash
+cd /opt/alpha-orbit
+mkdir -p data/jellyfin/config
+cp -a jellyfin/. data/jellyfin/config/
+git diff > data/deployment-pre-migration.patch
+git restore jellyfin/config jellyfin/plugins quadlets/core/alpha-prod-dashboard.container.tmpl quadlets/core/alpha-prod-tailscale.container.tmpl
+# Back up and remove only untracked Jellyfin runtime plugin files after checking the copy.
+git status --short
+```
+
+The production checkout must be clean before the poller can fast-forward. Run
+`quadlets/install-quadlets.sh --sync` after the first update; the installer
+also copies initial Jellyfin configuration to persistent storage on new hosts.
+The dashboard listens on 3010. Keep `podman-auto-update.timer` disabled so it
+cannot change an image outside the coordinated release check.

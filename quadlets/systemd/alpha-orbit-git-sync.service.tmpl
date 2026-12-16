@@ -10,7 +10,7 @@ WorkingDirectory=__APP_DIR__
 EnvironmentFile=-__APP_DIR__/.env
 Environment=DOCKER_HOST=unix://%t/podman/podman.sock
 ExecStart=__APP_DIR__/quadlets/sync-host.sh
-TimeoutStartSec=180s
+TimeoutStartSec=600s
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=alpha-orbit-git-sync

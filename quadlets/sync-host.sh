@@ -1,179 +1,78 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Alpha Prod Orbit: Automated Git Sync & Selective Service Restarter
-# Invoked every 2 minutes by alpha-orbit-git-sync.timer.
-# Uses flock to serialize runs, aborts safely on local dirty state,
-# renders updated Quadlets/units via install-quadlets.sh --sync, and performs
-# minimal selective restarts based strictly on changed paths.
-# ==============================================================================
-
+# Poll a complete GitHub release and activate it as one Podman deployment.
 set -euo pipefail
-
-REAL_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
-QUADLETS_DIR="$(cd "$(dirname "$REAL_PATH")" && pwd)"
-CONFIG_DIR="$(dirname "$QUADLETS_DIR")"
-
-log() {
-    local level="$1"
-    shift
-    local ts
-    ts="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-    printf '[%s] [GIT-SYNC] [%s] %s\n' "$ts" "$level" "$*"
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE_DIR="${ORBIT_STATE_DIR:-$APP_DIR/data/deployment}"
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/deploy.lock"
+flock -n 9 || exit 0
+log() { printf '[orbit-deploy] %s\n' "$*"; }
+cd "$APP_DIR"
+if [[ -n "$(git status --porcelain)" ]]; then
+  log 'Production checkout has local changes; preserve and migrate them before deployment.'
+  exit 1
+fi
+if ! git fetch --quiet origin main; then
+  log 'GitHub unavailable; keeping the current release.'
+  exit 0
+fi
+target="$(git rev-parse origin/main)"
+current="$(git rev-parse HEAD)"
+if [[ "$target" == "$current" ]]; then exit 0; fi
+if [[ -f "$STATE_DIR/failed-sha" && "$(cat "$STATE_DIR/failed-sha")" == "$target" ]]; then
+  log "Revision $target failed previously; waiting for a newer revision."
+  exit 0
+fi
+if ! git merge-base --is-ancestor "$current" "$target"; then
+  log 'Upstream is not a fast-forward; refusing to overwrite production.'
+  exit 1
+fi
+# The image must exist and identify the exact source commit before code changes.
+owner="${GHCR_OWNER:-siddhantdeshwal1}"
+image="ghcr.io/${owner,,}/alpha-prod-dashboard:${target:0:7}"
+if ! podman pull "$image"; then
+  log "Dashboard image $image is not ready; retrying at the next poll."
+  exit 0
+fi
+revision="$(podman image inspect --format '{{index .Labels "org.opencontainers.image.revision"}}' "$image")"
+if [[ "$revision" != "$target" ]]; then
+  log "Image revision does not match $target; refusing deployment."
+  exit 1
+fi
+previous_image="$(cat "$STATE_DIR/current-image" 2>/dev/null || true)"
+activate() {
+  local ref="$1"
+  export GHCR_DASHBOARD_IMAGE="$ref"
+  "$APP_DIR/quadlets/install-quadlets.sh" --sync
+  systemctl --user restart alpha-prod-tailscale.service
+  for unit in alpha-prod-gluetun alpha-prod-flaresolverr alpha-orbit-supervisor; do
+    systemctl --user restart "$unit.service"
+  done
+  for endpoint in http://127.0.0.1:3010/ http://127.0.0.1:8096/ http://127.0.0.1:5055/; do
+    ok=0
+    for attempt in {1..30}; do
+      if curl --noproxy '*' --silent --fail --max-time 4 --output /dev/null "$endpoint"; then ok=1; break; fi
+      sleep 2
+    done
+    [[ "$ok" == 1 ]] || { log "Health check failed: $endpoint"; return 1; }
+  done
+  systemctl --user is-active --quiet alpha-prod-tailscale alpha-prod-dashboard alpha-prod-jellyfin alpha-prod-seerr alpha-prod-gluetun alpha-orbit-supervisor
 }
-
-LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}"
-if [ ! -w "$LOCK_DIR" ]; then
-    LOCK_DIR="/tmp"
-fi
-LOCK_FILE="$LOCK_DIR/alpha-orbit-git-sync.lock"
-exec 200>"$LOCK_FILE"
-if ! flock -n 200; then
-    log "INFO" "Another git-sync instance is already running; skipping."
-    exit 0
-fi
-
-if [ ! -d "$CONFIG_DIR/.git" ] && ! git -C "$CONFIG_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    log "ERROR" "$CONFIG_DIR is not a git repository; aborting."
-    exit 1
-fi
-
-# Never clobber local debugging edits or uncommitted work
-if [ -n "$(git -C "$CONFIG_DIR" status --porcelain)" ]; then
-    log "WARN" "Local uncommitted changes detected in $CONFIG_DIR; aborting sync safely."
-    exit 0
-fi
-
-if ! git -C "$CONFIG_DIR" fetch origin main --quiet; then
-    log "WARN" "Failed to fetch origin/main (offline or remote unreachable); skipping sync."
-    exit 0
-fi
-
-LOCAL_SHA="$(git -C "$CONFIG_DIR" rev-parse HEAD)"
-REMOTE_SHA="$(git -C "$CONFIG_DIR" rev-parse origin/main)"
-
-if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
-    exit 0
-fi
-
-CHANGED_FILES="$(git -C "$CONFIG_DIR" diff --name-only "$LOCAL_SHA" "$REMOTE_SHA")"
-log "INFO" "Upstream update detected (${LOCAL_SHA:0:7} -> ${REMOTE_SHA:0:7}). Applying..."
-
-git -C "$CONFIG_DIR" reset --hard origin/main --quiet
-
-shopt -s nullglob
-for script_file in "$CONFIG_DIR"/*.sh "$CONFIG_DIR"/scripts/*.sh "$CONFIG_DIR"/sandbox/*.sh "$CONFIG_DIR"/sandbox/*.py "$CONFIG_DIR"/quadlets/*.sh; do
-    chmod +x "$script_file"
-done
-shopt -u nullglob
-
-# Re-render Quadlets/units and run daemon-reload preserving active services
-"$QUADLETS_DIR/install-quadlets.sh" --sync
-
-restart_tailscale=false
-restart_jellyfin=false
-restart_seerr=false
-restart_dashboard=false
-restart_gluetun=false
-restart_flaresolverr=false
-restart_supervisor=false
-try_restart_gatekeeper=false
-try_restart_retention=false
-try_restart_vpn_switcher=false
-
-while IFS= read -r file; do
-    [ -z "$file" ] && continue
-    case "$file" in
-        quadlets/core/alpha-prod-tailscale*)
-            restart_tailscale=true
-            ;;
-        jellyfin/index.html|jellyfin/custom-signup-request.js|jellyfin/custom-*.js|jellyfin/config/*|quadlets/core/alpha-prod-jellyfin*)
-            restart_jellyfin=true
-            ;;
-        quadlets/core/alpha-prod-seerr*)
-            restart_seerr=true
-            ;;
-        dashboard/lib/*|dashboard/*|quadlets/core/alpha-prod-dashboard*)
-            restart_dashboard=true
-            ;;
-        quadlets/core/alpha-prod-gluetun*|quadlets/sandbox/alpha-prod-gluetun*)
-            restart_gluetun=true
-            ;;
-        quadlets/core/alpha-prod-flaresolverr*|quadlets/sandbox/alpha-prod-flaresolverr*)
-            restart_flaresolverr=true
-            ;;
-        sandbox/*.sh|sandbox/*.py|quadlets/systemd/alpha-orbit-supervisor*)
-            restart_supervisor=true
-            try_restart_gatekeeper=true
-            try_restart_retention=true
-            try_restart_vpn_switcher=true
-            ;;
-        quadlets/sandbox/alpha-prod-gatekeeper*)
-            try_restart_gatekeeper=true
-            ;;
-        quadlets/sandbox/alpha-prod-retention*)
-            try_restart_retention=true
-            ;;
-        quadlets/sandbox/alpha-prod-vpn-switcher*)
-            try_restart_vpn_switcher=true
-            ;;
-    esac
-done <<< "$CHANGED_FILES"
-
-rc=0
-
-restart_unit() {
-    local unit="$1"
-    log "INFO" "Restarting $unit..."
-    if ! systemctl --user restart "$unit"; then
-        log "ERROR" "Failed to restart $unit"
-        rc=1
-    fi
-}
-
-try_restart_if_active() {
-    local unit="$1"
-    if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
-        log "INFO" "Restarting active sandbox service $unit..."
-        if ! systemctl --user try-restart "$unit"; then
-            log "ERROR" "Failed to try-restart $unit"
-            rc=1
-        fi
-    fi
-}
-
-if [ "$restart_tailscale" = true ]; then
-    restart_unit alpha-prod-tailscale
+log "Activating $target"
+git merge --ff-only --quiet origin/main
+if activate "$image"; then
+  printf '%s\n' "$image" > "$STATE_DIR/current-image"
+  printf '%s\n' "$target" > "$STATE_DIR/current-sha"
+  rm -f "$STATE_DIR/failed-sha"
+  log "Activated $target"
 else
-    if [ "$restart_jellyfin" = true ]; then
-        restart_unit alpha-prod-jellyfin
-    fi
-    if [ "$restart_seerr" = true ]; then
-        restart_unit alpha-prod-seerr
-    fi
-    if [ "$restart_dashboard" = true ]; then
-        restart_unit alpha-prod-dashboard
-    fi
+  log "Release failed; restoring $current"
+  printf '%s\n' "$target" > "$STATE_DIR/failed-sha"
+  git reset --hard --quiet "$current"
+  if [[ -n "$previous_image" ]] && activate "$previous_image"; then
+    log "Restored $current"
+  else
+    log 'Rollback health check failed; operator attention required.'
+  fi
+  exit 1
 fi
-
-if [ "$restart_gluetun" = true ]; then
-    restart_unit alpha-prod-gluetun
-fi
-if [ "$restart_flaresolverr" = true ]; then
-    restart_unit alpha-prod-flaresolverr
-fi
-
-if [ "$restart_supervisor" = true ]; then
-    restart_unit alpha-orbit-supervisor.service
-fi
-
-if [ "$try_restart_gatekeeper" = true ]; then
-    try_restart_if_active alpha-prod-gatekeeper.service
-fi
-if [ "$try_restart_retention" = true ]; then
-    try_restart_if_active alpha-prod-retention.service
-fi
-if [ "$try_restart_vpn_switcher" = true ]; then
-    try_restart_if_active alpha-prod-vpn-switcher.service
-fi
-
-exit "$rc"

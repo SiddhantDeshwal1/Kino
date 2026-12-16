@@ -84,3 +84,7 @@ dashboard/data/**
 # 10. Local Extra / Reference Subprojects
 extra/
 extra/**
+
+# Jellyfin configuration and plugins are writable runtime state
+jellyfin/config/
+jellyfin/plugins/

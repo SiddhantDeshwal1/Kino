@@ -11,7 +11,7 @@ Network=alpha-prod-tailscale.container
 User=0
 Group=0
 Environment=JELLYFIN_PublishedServerUrl=http://__TS_HOSTNAME__:8096
-Volume=__APP_DIR__/jellyfin:/config:Z
+Volume=__DATA_DIR__/jellyfin/config:/config:Z
 Volume=/var/tmp/jellyfin-cache:/cache:Z
 Volume=/var/tmp/jellyfin-cache/transcodes:/cache/transcodes:Z
 Volume=__DATA_DIR__/jellyfin/media/Entertainment:/media/entertainment:Z

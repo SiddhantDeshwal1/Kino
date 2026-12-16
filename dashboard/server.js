@@ -60,7 +60,7 @@ const accessManager = createAccessManager(() => ({
   DASHBOARD_AUTH_DISABLED: process.env.DASHBOARD_AUTH_DISABLED || ''
 }));
 
-const PORT = parseInt(process.env.PORT || '3000', 10);
+const PORT = parseInt(process.env.PORT || '3010', 10);
 const HOST = '0.0.0.0';
 
 // Detect Podman socket location (container or host)

@@ -107,7 +107,7 @@
           id: 'tailscale',
           name: 'Tailscale Mesh',
           icon: '/icons/tailscale.png',
-          port: 3000,
+          port: 3010,
           desc: 'Private WireGuard mesh network connecting laptop & phone.',
           container: 'alpha-prod-tailscale'
         }
