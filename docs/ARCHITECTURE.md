@@ -105,7 +105,7 @@ flowchart TD
             Loopback["127.0.0.1 (Loopback IPC)"]
             TSIP["100.x.y.z (Tailscale WireGuard Mesh)"]
             
-            Dashboard["alpha-prod-dashboard<br/>(:3000)"] --- Loopback
+            Dashboard["alpha-prod-dashboard<br/>(:3010)"] --- Loopback
             Jellyfin["alpha-prod-jellyfin<br/>(:8096)"] --- Loopback
             Seerr["alpha-prod-seerr<br/>(:5055)"] --- Loopback
         end
@@ -156,7 +156,7 @@ depends_on:
 
 #### Implications of Network Mode `service:tailscale`
 - **Zero Host NIC Exposure**: The containers do not possess an `eth0` interface connected to the host bridge. They share the virtual network stack of the `alpha-prod-tailscale` container.
-- **Unified Localhost IPC**: Inside any core container, `127.0.0.1:8096` connects directly to Jellyfin, `127.0.0.1:5055` connects to Seerr, and `127.0.0.1:3000` connects to the Dashboard. Inter-service latency is pure kernel memory socket copy (<0.05ms).
+- **Unified Localhost IPC**: Inside any core container, `127.0.0.1:8096` connects directly to Jellyfin, `127.0.0.1:5055` connects to Seerr, and `127.0.0.1:3010` connects to the Dashboard. Inter-service latency is pure kernel memory socket copy (<0.05ms).
 - **Invisible to LAN**: Scanning the host laptop's physical Wi-Fi IP address with `nmap` reveals zero listening media ports.
 
 ### 2.2 Dual-Access Network Topology
@@ -165,7 +165,7 @@ The system provides seamless dual-path connectivity without modifying applicatio
 
 1. **Offline Localhost Loopback (Local Laptop Access)**:
    The `alpha-prod-tailscale` container maps specific ports to the host's loopback interface only:
-   - `127.0.0.1:3000:3000` (Operations Dashboard)
+   - `127.0.0.1:3010:3010` (Operations Dashboard)
    - `127.0.0.1:8096:8096` (Jellyfin Cinema)
    - `127.0.0.1:5055:5055` (Seerr Discovery)
    *Capability*: When traveling or offline without Wi-Fi or cellular service, the user accesses the full media server through `http://127.0.0.1:8096` without requiring Tailscale coordinator authentication.
@@ -408,7 +408,7 @@ sequenceDiagram
 
 ### 3.5 Mission Control Cockpit Dashboard
 
-Located in `/dashboard`, the Mission Control Dashboard is a high-performance operations cockpit accessible at `http://127.0.0.1:3000`.
+Located in `/dashboard`, the Mission Control Dashboard is a high-performance operations cockpit accessible at `http://127.0.0.1:3010`.
 
 #### Zero-Dependency Node.js Engine
 - Built purely on Node.js standard libraries (`http`, `fs`, `path`, `os`, `url`, `child_process`).
@@ -453,7 +453,7 @@ stateDiagram-v2
    - **Mechanism 1 (Active Reconciler Loop)**: An asynchronous loop runs every 5 seconds inside `server.js`, polling qBittorrent torrent status. When `progress >= 1.0` or state matches `uploading|completed|stalledUP`, it invokes `autoResumePriority()`.
    - **Mechanism 2 (qBittorrent AutoRun Webhook)**: In `qbittorrent.conf`, the `[AutoRun]` directive immediately executes a webhook upon file completion:
      ```ini
-     program=curl -s -X POST "http://alpha-prod-tailscale:3000/api/downloads/torrent-complete?hash=%I"
+     program=curl -s -X POST "http://alpha-prod-tailscale:3010/api/downloads/torrent-complete?hash=%I"
      ```
    - **Mechanism 3 (Fail-Safe Fallback)**: If Seerr reports the item as available in the library, or if the user clicks "Cancel Turbo", background downloads are instantly resumed.
 
@@ -967,7 +967,7 @@ podman logs -f alpha-prod-clamav
 ├──────────────────────────┬──────┬─────────────┬──────────────────────────┬─────────────────────────────┤
 │ Service Name             │ Port │ Mode        │ Local Loopback (Laptop)  │ Encrypted Mesh (Remote)     │
 ├──────────────────────────┼──────┼─────────────┼──────────────────────────┼─────────────────────────────┤
-│ Central Cockpit UI       │ 3000 │ Tailscale   │ http://127.0.0.1:3000    │ http://alpha-prod-orbit:    │
+│ Central Cockpit UI       │ 3000 │ Tailscale   │ http://127.0.0.1:3010    │ http://alpha-prod-orbit:    │
 │                          │      │ netns       │                          │ 3000                        │
 │ Jellyfin Cinema (4K HW)  │ 8096 │ Tailscale   │ http://127.0.0.1:8096    │ http://alpha-prod-orbit:    │
 │                          │      │ netns       │                          │ 8096                        │

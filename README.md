@@ -139,7 +139,7 @@ Once running, services bind to localhost and your private Tailscale mesh IP:
 
 | Interface | Port | Local Endpoint | Remote (Tailscale) |
 | :--- | :--- | :--- | :--- |
-| **Mission Control Dashboard** | 3000 | `http://localhost:3000` | `http://<tailscale-ip>:3000` |
+| **Mission Control Dashboard** | 3010 | `http://localhost:3010` | `http://<tailscale-ip>:3010` |
 | **Jellyfin Streaming** | 8096 | `http://localhost:8096` | `http://<tailscale-ip>:8096` |
 | **Seerr Request Portal** | 5055 | `http://localhost:5055` | `http://<tailscale-ip>:5055` |
 

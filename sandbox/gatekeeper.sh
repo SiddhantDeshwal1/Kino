@@ -33,7 +33,7 @@ SONARR_URL="${SONARR_URL:-}"
 SONARR_API_KEY="${SONARR_API_KEY:-}"
 SONARR_COMPLETED_DIR="${SONARR_COMPLETED_DIR:-/data/seerr/media/download/completed}"
 
-DASHBOARD_URL="${DASHBOARD_URL:-http://alpha-prod-tailscale:3000}"
+DASHBOARD_URL="${DASHBOARD_URL:-http://alpha-prod-tailscale:3010}"
 CLAMAV_HOST="${CLAMAV_HOST:-alpha-prod-clamav}"
 CLAMAV_PORT="${CLAMAV_PORT:-3310}"
 SAMPLE_MAX_BYTES="${SAMPLE_MAX_BYTES:-52428800}"

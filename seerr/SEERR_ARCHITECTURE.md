@@ -30,7 +30,7 @@ This architecture defines a zero-trust, automated, on-demand media ingestion pip
 sequenceDiagram
     autonumber
     actor User as User (Streamyfin App)
-    participant Homepage as Homepage UI (:3000)
+    participant Homepage as Homepage UI (:3010)
     participant Seerr as Seerr (:5055)
     participant Supervisor as Sandbox Supervisor Daemon
     participant Stack as Download Stack (qBit / Radarr)
@@ -41,7 +41,7 @@ sequenceDiagram
     Note over Seerr: Auto-Approves Request (Status: Processing)
     Supervisor->>Seerr: Polls Queue (Every 20s) / Detects Active Request
     Supervisor->>Stack: Wakes up Containers (podman compose up -d)
-    Homepage-->>User: Displays Active Download & Egress Status (:3000)
+    Homepage-->>User: Displays Active Download & Egress Status (:3010)
     Note over Stack: Downloads Chunks to Fast SSD /scratch (0 KiB/s Upload)
     Note over Stack: Ratio reaches 0.00 -> Torrent Stopped Instantly
     Stack->>Gate: Moves completed file to /staging
@@ -111,7 +111,7 @@ To prevent unauthorized, cross-site, or malicious switching of network routes, t
 The micro-service binds exclusively to `127.0.0.1` (or a local UNIX domain socket `/run/vpn-switcher.sock`). Unauthenticated requests are rejected with `401 Unauthorized`.
 
 ```
-[ Homepage Dashboard UI (:3000) ]
+[ Homepage Dashboard UI (:3010) ]
         │
         ├──> Custom Header: [ Authorization: Bearer ${SWITCHER_API_KEY} ]
         │
@@ -128,7 +128,7 @@ The micro-service binds exclusively to `127.0.0.1` (or a local UNIX domain socke
 - Network & Egress Routing:
     - Active VPN Status:
         icon: gluetun.png
-        href: "http://alpha-prod-orbit:3000"
+        href: "http://alpha-prod-orbit:3010"
         description: "Live Egress IP & Gateway Provider"
         widget:
           type: customapi
@@ -400,7 +400,7 @@ services:
 
 | Service | Internal Port | Localhost / Tailscale Port | Network Boundary | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| **Homepage** | 3000 | `alpha-prod-orbit:3000` / `localhost:3000` | Core / Tailscale | Unified Dashboard & Control |
+| **Homepage** | 3010 | `alpha-prod-orbit:3010` / `localhost:3010` | Core / Tailscale | Unified Dashboard & Control |
 | **Seerr** | 5055 | `alpha-prod-orbit:5055` / `localhost:5055` | Core / Tailscale | Discovery & Auto-Approval |
 | **Jellyfin** | 8096 | `alpha-prod-orbit:8096` / `localhost:8096` | Core / Tailscale | Cinema Streaming Service |
 | **VPN Switcher API** | 8001 | `127.0.0.1:8001` (Auth Token Required) | Host Loopback Only | Profile switching controller |

@@ -515,7 +515,7 @@ def render_html_dashboard(message=None, is_error=False):
                 </div>
             </div>
             <nav class="nav-links" aria-label="Service Shortcuts">
-                <a href="http://127.0.0.1:3000" class="nav-link">Homepage</a>
+                <a href="http://127.0.0.1:3010" class="nav-link">Homepage</a>
                 <a href="http://127.0.0.1:8081" class="nav-link">qBittorrent</a>
                 <a href="http://127.0.0.1:7878" class="nav-link">Radarr</a>
                 <a href="http://127.0.0.1:5055" class="nav-link">Seerr</a>

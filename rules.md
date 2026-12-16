@@ -97,7 +97,7 @@ The repository runs a strict automated GitHub Actions workflow on every push to 
   - Global audio locks (`home-hero`, `hover`, `hero`) are acquired and released cleanly.
   - Video elements are paused/muted when offscreen or when navigating between views.
   - Hardware decoder resources are freed upon route change.
-  - No direct calls to `api.themoviedb.org` or hardcoded `TMDB_PUBLIC_API_KEY` in client-side scripts (all queries route through `:3000/api/tmdb/proxy`).
+  - No direct calls to `api.themoviedb.org` or hardcoded `TMDB_PUBLIC_API_KEY` in client-side scripts (all queries route through `:3010/api/tmdb/proxy`).
   - No negative margin collisions with video edges.
 
 ### Step 5: Python Syntax & Ruff Linting
@@ -139,7 +139,7 @@ The repository runs a strict automated GitHub Actions workflow on every push to 
   - Sonarr: `http://alpha-prod-gluetun:8989`
   - Gluetun / VPN Switcher: `http://alpha-prod-vpn-switcher:8001`
   - ntfy: `http://alpha-prod-ntfy:80`
-  - Dashboard: `http://alpha-prod-tailscale:3000`
+  - Dashboard: `http://alpha-prod-tailscale:3010`
 
 ### Jellyfin 12.2.0 API Authentication Header
 - When querying the Jellyfin REST API with an API key, **ALWAYS** use the `Authorization` header:
