@@ -931,7 +931,7 @@ global.fetch = async function (url, options = {}) {
   if (urlStr.includes('/api/tmdb/proxy')) {
     mockWindow.__TEST_TMDB_PROXY_CALLS__.push(urlStr);
     try {
-      const parsed = new URL(urlStr, 'http://localhost:3000');
+      const parsed = new URL(urlStr, 'http://localhost:3010');
       tmdbProxyPath = parsed.searchParams.get('path') || '';
     } catch {}
   }
@@ -1700,7 +1700,7 @@ async function runTestSuite() {
 
   assertCondition(
     mockWindow.__TEST_TMDB_PROXY_CALLS__.some(
-      u => u.startsWith('http://localhost:3000/api/tmdb/proxy?') &&
+      u => u.startsWith('http://localhost:3010/api/tmdb/proxy?') &&
            u.includes('path=movie%2F') &&
            u.includes('append_to_response=credits%2Cvideos')
     ),
