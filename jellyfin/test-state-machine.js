@@ -1072,7 +1072,7 @@ function sleep(ms) {
 
 async function runTestSuite() {
   console.log(`${BOLD}--- Suite 1: Plugin Configuration Validation ---${RESET}`);
-  const xmlPath = path.join(__dirname, 'plugins', 'configurations', 'Jellyfin.Plugin.MediaBarEnhanced.xml');
+  const xmlPath = path.join(__dirname, 'test-fixtures', 'Jellyfin.Plugin.MediaBarEnhanced.xml');
   const xmlContent = fs.readFileSync(xmlPath, 'utf8');
 
   const startMutedMatch = xmlContent.match(/<StartMuted>(.*?)<\/StartMuted>/);
@@ -1486,7 +1486,7 @@ async function runTestSuite() {
   // Scenario H: Verify Total Absence of Pause Buttons
   // =============================================================
   console.log(`\n${BOLD}--- Scenario H: Verify Total Absence of Pause Buttons ---${RESET}`);
-  const brandingXml = fs.readFileSync(path.join(__dirname, 'config', 'branding.xml'), 'utf8');
+  const brandingXml = fs.readFileSync(path.join(__dirname, 'test-fixtures', 'branding.xml'), 'utf8');
 
   // Assert that #slides-container .pause-button is hidden (display: none) or scavenged from DOM
   assertCondition(brandingXml.includes('.pause-button') && brandingXml.includes('display: none !important'), `branding.xml hides .pause-button with display: none !important`);
