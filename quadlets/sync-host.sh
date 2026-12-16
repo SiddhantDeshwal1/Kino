@@ -28,6 +28,10 @@ if ! git merge-base --is-ancestor "$current" "$target"; then
   exit 1
 fi
 # The image must exist and identify the exact source commit before code changes.
+if podman container exists alpha-prod-tailscale && ! podman exec alpha-prod-tailscale tailscale status >/dev/null 2>&1; then
+  log "Tailscale needs authorization; postponing release activation."
+  exit 0
+fi
 owner="${GHCR_OWNER:-siddhantdeshwal1}"
 image="ghcr.io/${owner,,}/alpha-prod-dashboard:${target:0:7}"
 if ! podman pull "$image"; then

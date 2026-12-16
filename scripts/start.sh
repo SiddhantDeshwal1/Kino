@@ -349,6 +349,15 @@ else
     fi
 fi
 
+if [ "$QUADLET_MODE" = true ]; then
+    for unit in alpha-prod-tailscale alpha-prod-dashboard alpha-prod-jellyfin alpha-prod-seerr alpha-prod-gluetun alpha-orbit-supervisor; do
+        if ! systemctl --user is-active --quiet "${unit}.service"; then
+            echo "ERROR: ${unit}.service is not active; inspect: journalctl _SYSTEMD_USER_UNIT=${unit}.service -n 50" >&2
+            exit 1
+        fi
+    done
+fi
+
 if [ "$CONNECTED" = true ]; then
     NODE_HOSTNAME="${TS_HOSTNAME:-alpha-prod-orbit}"
 
