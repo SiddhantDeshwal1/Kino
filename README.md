@@ -1,182 +1,81 @@
-# Orbit
+# Alpha Orbit — Lean Private Streaming Service
 
-A self-hosted, private media streaming server with automated request handling, download processing, and secure remote streaming over a private encrypted mesh network.
+Alpha Orbit is a rootless Podman Quadlet media streaming service for ARM64 Linux hosts (Oracle Cloud Infrastructure). Users request movies and series through Seerr with explicit quality profiles, stream through Jellyfin over a **shared host Tailscale Serve** HTTPS endpoint, and download titles for offline playback in compatible Jellyfin clients such as Streamyfin.
 
----
+## Architecture
 
-## Overview
+```mermaid
+flowchart LR
+    Phone["Phone on tailnet"] --> TS["Host tailscaled + Tailscale Serve"]
+    TS -->|HTTPS 8443| J["127.0.0.1:8096 Jellyfin"]
+    TS -->|HTTPS 8444| S["127.0.0.1:5055 Seerr"]
+    TS -->|HTTPS 8445| I["127.0.0.1:2283 future Immich"]
+    Internet -->|HTTPS 443| C["Existing Caddy → WikiMe"]
 
-Orbit is a personal media server system designed to manage your media library end-to-end. It integrates media playback, discovery, automated downloading, and secure remote access into a unified platform running in lightweight, rootless containers.
+    S --> Arr["Radarr / Sonarr"]
+    Arr --> P["Prowlarr"]
+    Arr --> Q["qBittorrent → Gluetun VPN"]
+    Q --> W["orbit-worker validation"]
+    W --> Arr
+    Arr --> J
+```
 
-### Core Capabilities
+### Separation of Host vs Orbit Services
 
-* **Media Streaming**: Centralized media library streaming video and music to phones, tablets, desktop browsers, and smart TVs.
-* **Automated Requests**: Web-based discovery interface where users can search for movies or series and submit requests with one click.
-* **Automated Retrieval & Ingestion**: Matches requests against configured release indexers, downloads files through an isolated VPN tunnel, validates file containers, and automatically moves media into the streaming library.
-* **On-Demand Resource Management**: Ingestion and download containers run only when active downloads or requests are present. When work finishes, the sandbox stack spins down to conserve host CPU and memory.
-* **Private Remote Access**: Connects to your server securely from anywhere through a private WireGuard (Tailscale) mesh with zero open ports on your home or cloud firewall.
+- **Shared Host Infrastructure** (managed outside Orbit, see [HOST_TAILSCALE_INFRA.md](docs/HOST_TAILSCALE_INFRA.md)):
+  - System `tailscaled.service` + `tailscale-serve-reconcile.service` exposing private HTTPS ports (`8443` Jellyfin, `8444` Seerr, `8445` reserved for Immich, `8446–8499` reserved for future private apps).
+  - Existing Caddy on public `:443` (WikiMe).
+- **Orbit Containers** (rootless Podman Quadlets):
 
----
+| Service | Network Boundary | Loopback Port | Role |
+| --- | --- | --- | --- |
+| **Jellyfin** | `alpha_prod_default` | `127.0.0.1:8096` | Streams `/data/media` (**read-only**) & serves offline downloads (Streamyfin) |
+| **Seerr** | `alpha_prod_default` | `127.0.0.1:5055` | User-linked requests, requester identity, and quality profile selection |
+| **Gluetun** | `alpha_prod_internal` | `127.0.0.1:8081` (qBit UI) | VPN gateway with firewall kill-switch and tunnel health check |
+| **qBittorrent** | Gluetun netns | (via Gluetun `8081`) | BitTorrent client strictly confined to Gluetun's VPN namespace |
+| **Radarr / Sonarr** | `alpha_prod_internal` + `alpha_prod_default` | `127.0.0.1:7878`, `8989` | Movie & series automation, quality profiles (`Medium`, `High`, custom) |
+| **Prowlarr** | `alpha_prod_internal` | `127.0.0.1:9696` | Indexer management |
+| **`orbit-worker`** | `alpha_prod_internal` + `alpha_prod_default` | `127.0.0.1:8099` | Headless Python stdlib + SQLite + FFprobe validation, Arr import confirmation, 6h request expiry, and 5-day inactivity retention |
 
-## Tech Stack & Architecture
+Optional: `alpha-prod-flaresolverr` is disabled by default and rendered only if `--enable-flaresolverr` / `ENABLE_FLARESOLVERR=true` is set for an indexer that requires it.
 
-### Core Services
-
-| Service | Technology | Role |
-| :--- | :--- | :--- |
-| **Media Server** | Jellyfin | Media library indexing, metadata resolution, multi-client streaming, and hardware transcoding. |
-| **Discovery & Requests** | Seerr (Jellyseerr) | Web portal for exploring titles, browsing trailers, and requesting media. |
-| **Mission Control** | Node.js (Vanilla) | Zero-dependency dashboard for system telemetry, container status, and service controls. |
-| **Remote Mesh Access** | Tailscale (WireGuard) | Zero-trust private mesh networking; exposes services privately without port forwarding. |
-| **Orchestration** | Podman Quadlets & systemd | Declarative rootless container units managed natively via systemd user services. |
-
-### Ingestion & Sandbox Services
-
-All download activities are isolated within a dedicated network namespace routing through a secure VPN gateway:
-
-| Service | Technology | Role |
-| :--- | :--- | :--- |
-| **VPN Gateway** | Gluetun | WireGuard / OpenVPN client routing all download traffic through an encrypted tunnel. |
-| **Download Client** | qBittorrent | BitTorrent client network-bound strictly to the Gluetun VPN container interface. |
-| **Media Automation** | Radarr & Sonarr | Automated release monitoring, quality profile selection, and season/movie tracking. |
-| **Indexer Proxy** | Prowlarr | Centralized indexer management and proxying for Radarr and Sonarr. |
-| **File Sanitization** | Gatekeeper & ClamAV | Inspects media files, normalizes audio streams, extracts subtitles, and scans for threats before library ingestion. |
-| **Lifecycle Daemon** | Sandbox Supervisor | Background state machine monitoring request queues to start/stop the download sandbox on demand. |
-
----
-
-## Repository Structure
+## Storage Layout
 
 ```text
-alpha-orbit/
-├── .env.example                    # Template for environment configuration variables
-├── .gitignore                      # Git ignore rules (protects credentials and data)
-├── compose.yaml                    # Standalone Compose definition for core services
-├── compose.sandbox.yaml            # Standalone Compose definition for download sandbox
-├── docs/                           # Architecture specifications and deployment runbooks
-│   ├── ARCHITECTURE.md             # Detailed system architecture, data flow, and specifications
-│   ├── OCI_DEPLOYMENT.md           # Production deployment guide for Oracle Cloud (ARM64)
-│   └── assets/                     # Documentation diagrams and visual references
-├── scripts/                        # Operational lifecycle and system tuning scripts
-│   ├── start.sh                    # Core service startup and prerequisite validation
-│   ├── stop.sh                     # Graceful teardown and storage synchronization
-│   ├── restart.sh                  # Graceful bounce with optional sandbox wake flag
-│   └── 99-orbit-network.conf       # Linux kernel network and socket buffer tuning profile
-├── quadlets/                       # Production Rootless Podman Quadlet definitions
-│   ├── core/                       # Core service Quadlets (Tailscale, Dashboard, Jellyfin, Seerr)
-│   ├── sandbox/                    # Ingestion pipeline Quadlets (Gluetun, qBit, *Arrs, Gatekeeper)
-│   ├── networks/                   # Netavark container network definitions
-│   ├── systemd/                    # Supervisor daemon service and automated Git-sync timer
-│   ├── install-quadlets.sh         # Quadlet generator and compiler
-│   └── sync-host.sh                # Automated upstream synchronization script
-├── dashboard/                      # Mission Control web dashboard source code and Dockerfile
-├── jellyfin/                       # Client web modifications, plugins, and custom UI scripts
-├── sandbox/                        # Ingestion daemon scripts, rules, and supervisor logic
-└── seerr/                          # Seerr service configuration and initialization files
+/data/
+  appdata/{jellyfin,seerr,radarr,sonarr,prowlarr,qbittorrent,gluetun,orbit-worker}/
+  downloads/{incomplete,complete/{movies,series},invalid}/
+  media/{movies,series}/
+  backups/
 ```
 
----
-
-## Quickstart
-
-### 1. Prerequisites
-
-* Linux system (x86_64 or ARM64) with systemd
-* Podman 4.4+ and `podman-compose`
-* Active Tailscale account (for remote access)
-
-### 2. Configuration
+## Quick Commands
 
 ```bash
-# Clone the repository
-git clone https://github.com/<your-username>/alpha-orbit.git
-cd alpha-orbit
+# 1. Host inventory and non-destructive backup
+./scripts/inventory-and-backup.sh
 
-# Create environment file from template
-cp .env.example .env
-chmod 600 .env
+# 2. Preview shared host Tailscale Serve reconciliation (dry-run)
+python3 host-infra/tailscale/reconcile-serve.py --registry host-infra/tailscale/service-registry.json --dry-run
 
-# Edit .env with your credentials and storage paths
-nano .env
+# 3. Render & validate Orbit Quadlets (dry-run)
+./quadlets/install-quadlets.sh --render-only --render-dir /tmp/orbit-quadlets
+
+# 4. Run unit, integration, Serve reconciler, and mocked pull-deploy tests
+PYTHONPATH=orbit-worker python3 -m unittest discover -s orbit-worker/tests -v
+python3 -m unittest discover -s tests -v
+bash tests/test_pull_deploy.sh
+
+# 5. Run containerized ARM64 shadow test (real ffprobe, deletion disabled)
+./scripts/shadow-test.sh
+
+# 6. Configure Radarr/Sonarr quality profiles (dry-run first, then --apply)
+./scripts/configure-profiles.py --env-file .env
+./scripts/configure-profiles.py --env-file .env --apply
 ```
-
-### 3. Apply Kernel Tuning (Recommended)
-
-```bash
-sudo cp scripts/99-orbit-network.conf /etc/sysctl.d/99-orbit-network.conf
-echo "tcp_bbr" | sudo tee /etc/modules-load.d/bbr.conf
-sudo modprobe tcp_bbr
-sudo sysctl --system
-```
-
-### 4. Deploy Services
-
-#### Option A: Rootless Podman Quadlets (Recommended for Production)
-
-```bash
-# Compile and install Quadlets to ~/.config/containers/systemd
-./quadlets/install-quadlets.sh --sync
-```
-
-#### Option B: Standalone Lifecycle Scripts
-
-```bash
-# Start core services and supervisor
-./scripts/start.sh
-
-# Stop all services cleanly
-./scripts/stop.sh
-
-# Graceful restart
-./scripts/restart.sh
-```
-
----
-
-## Service Endpoints
-
-Once running, services bind to localhost and your private Tailscale mesh IP:
-
-| Interface | Port | Local Endpoint | Remote (Tailscale) |
-| :--- | :--- | :--- | :--- |
-| **Mission Control Dashboard** | 3010 | `http://localhost:3010` | `http://<tailscale-ip>:3010` |
-| **Jellyfin Streaming** | 8096 | `http://localhost:8096` | `http://<tailscale-ip>:8096` |
-| **Seerr Request Portal** | 5055 | `http://localhost:5055` | `http://<tailscale-ip>:5055` |
-
----
-
-## Operations & Lifecycle Management
-
-| Operation | Command |
-| :--- | :--- |
-| **Start Core Stack** | `./scripts/start.sh` |
-| **Stop All Services** | `./scripts/stop.sh` |
-| **Restart Core Stack** | `./scripts/restart.sh` |
-| **Restart Stack + Wake Sandbox** | `./scripts/restart.sh --with-sandbox` |
-| **Sync Host Quadlets** | `./quadlets/install-quadlets.sh --sync` |
-| **Trigger Upstream Git Sync** | `systemctl --user start alpha-orbit-git-sync.service` |
-| **Check Active Containers** | `podman ps` |
-| **View Supervisor Logs** | `journalctl --user -u alpha-orbit-supervisor.service -f` |
-
----
-
-## Security
-
-* **Rootless Containers**: All containers run inside unprivileged user namespaces.
-* **No Open Firewall Ports**: Services communicate exclusively through localhost and the encrypted Tailscale WireGuard mesh.
-* **Isolated Ingestion**: Download tools run inside an isolated network namespace attached to Gluetun VPN with no access to local LAN subnets.
-* **Ingestion Sanitization**: Incoming files are validated and scanned for anomalies before being made available in the streaming library.
-* **Secret Protection**: `.env` and application databases are excluded from version control.
-
----
 
 ## Documentation
 
-* [System Architecture Specification](docs/ARCHITECTURE.md): Network diagrams, state machine design, storage caching tiers, and security controls.
-* [Oracle Cloud Deployment Runbook](docs/OCI_DEPLOYMENT.md): Step-by-step instructions for deploying Orbit on Oracle Cloud Infrastructure (ARM64).
-
----
-
-## License
-
-Released under the [MIT License](LICENSE).
+- **[Shared Host Tailscale Infrastructure](docs/HOST_TAILSCALE_INFRA.md)**: system `tailscaled.service`, Serve reconciliation unit, private port registry (`8443–8499`), tailnet grants, and firewall rules.
+- **[Alpha Orbit Operations & Cutover Runbook](docs/RUNBOOK.md)**: Orbit setup, logs, backups, auto-deploy, rollback, profile maintenance, cutover sequence, and adding requester notifications later.
+- **[Engineering & CI Rules](rules.md)**: pre-commit checks and architectural invariants.
