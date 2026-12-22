@@ -12,7 +12,6 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/alpha-prod-dashboard
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,72 +22,55 @@ permissions:
 
 jobs:
   lint-and-test:
-    name: Lint & Test
+    name: Lint, Unit & Integration Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install and run ShellCheck
+      - name: Install ShellCheck and FFmpeg (ffprobe)
         run: |
-          if ! command -v shellcheck >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y shellcheck
-          fi
-          shellcheck -S warning scripts/*.sh sandbox/*.sh quadlets/*.sh
+          sudo apt-get update
+          sudo apt-get install -y shellcheck ffmpeg
 
-      - name: Check JS syntax & Prettier formatting
+      - name: Run ShellCheck and Bash syntax checks
         run: |
-          for file in \
-            dashboard/server.js \
-            dashboard/lib/accessManager.js \
-            dashboard/public/app.js \
-            jellyfin/custom-signup-request.js \
-            jellyfin/custom-discover-request.js \
-            jellyfin/custom-hover-preview.js \
-            jellyfin/custom-details-hero.js \
-            jellyfin/test-state-machine.js; do
-            echo "Checking syntax: $file"
-            node --check "$file"
-          done
-          npx --yes prettier --check "dashboard/**/*.{js,css,html,json}"
-
-      - name: Run Jellyfin unit test suite
-        run: node jellyfin/test-state-machine.js
+          shellcheck -S warning scripts/*.sh quadlets/*.sh tests/*.sh
+          bash -n scripts/*.sh quadlets/*.sh tests/*.sh
 
       - name: Check Python syntax & Ruff lint
         run: |
-          python3 -m py_compile sandbox/*.py
+          python3 -m py_compile orbit-worker/orbit_worker/*.py orbit-worker/tests/*.py scripts/*.py host-infra/tailscale/*.py tests/*.py
           python3 -m pip install --no-cache-dir ruff
-          ruff check --select E9,F63,F7,F82 sandbox/*.py
+          ruff check --select E9,F63,F7,F82 orbit-worker scripts host-infra tests
+
+      - name: Run orbit-worker & host Tailscale Serve reconciler tests
+        run: |
+          PYTHONPATH=orbit-worker python3 -m unittest discover -s orbit-worker/tests -v
+          python3 -m unittest discover -s tests -v
+          python3 -m json.tool host-infra/tailscale/service-registry.json >/dev/null
+          python3 -m json.tool host-infra/tailscale/tailnet-grants.example.json >/dev/null
+
+      - name: Run mocked pull-deploy integration tests
+        run: |
+          bash tests/test_pull_deploy.sh
 
       - name: Validate Quadlet templates
         run: |
-          RENDER_DIR="/tmp/quadlets-ci-test"
-          CI_ENV_FILE="/tmp/quadlets-ci.env"
-          rm -rf "$RENDER_DIR"
-          mkdir -p "$RENDER_DIR"
+          RENDER_DIR="$(mktemp -d)"
+          CI_ENV_FILE="$(mktemp)"
+          trap 'rm -rf "$RENDER_DIR" "$CI_ENV_FILE"' EXIT
 
           cat > "$CI_ENV_FILE" <<'EOF'
-          SERVER_DATA_DIR=/tmp/alpha-ci-data
-          ALPHA_MOUNT_POINT=/tmp/alpha-ci-mount
-          GHCR_DASHBOARD_IMAGE=ghcr.io/ci-test/alpha-prod-dashboard:latest
-          FLARESOLVERR_IMAGE=ghcr.io/flaresolverr/flaresolverr:latest
-          TS_HOSTNAME=alpha-ci-orbit
-          TS_AUTHKEY=tskey-auth-ci-dummy
-          TS_EXTRA_ARGS=
-          TS_USERSPACE=true
-          SWITCHER_API_KEY=ci-dummy-switcher-key
+          ORBIT_DATA_DIR=/tmp/alpha-ci-data
+          GHCR_OWNER=ci-test
+          JELLYFIN_PUBLIC_URL=https://example-host.example-tailnet.ts.net:8443
           GLUETUN_VPN_PROVIDER=custom
           GLUETUN_VPN_TYPE=wireguard
           WARP_PRIVATE_KEY=ci-dummy-warp-private-key
@@ -96,59 +78,19 @@ jobs:
           WARP_PUBLIC_KEY=bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=
           WARP_ENDPOINT_IP=162.159.192.5
           WARP_ENDPOINT_PORT=2408
-          TMDB_API_KEY=ci-dummy-tmdb-key
           SEERR_API_KEY=ci-dummy-seerr-key
-          SEERR_URL=http://127.0.0.1:5055
           JELLYFIN_API_KEY=ci-dummy-jellyfin-key
-          JELLYFIN_URL=http://127.0.0.1:8096
           QBIT_USER=admin
           QBIT_PASS=ci-dummy-pass
           RADARR_API_KEY=ci-dummy-radarr-key
           SONARR_API_KEY=ci-dummy-sonarr-key
           PROWLARR_API_KEY=ci-dummy-prowlarr-key
-          NTFY_TOPIC=alpha-ci-alerts
-          NTFY_URL=https://ntfy.sh
-          NTFY_TOKEN=ci-dummy-ntfy-token
           TZ=UTC
           PUID=1000
           PGID=1000
           EOF
 
-          set -a
-          # shellcheck disable=SC1090
-          . "$CI_ENV_FILE"
-          set +a
-
-          CREATED_TEMP_ENV=0
-          cleanup() {
-            if [ "$CREATED_TEMP_ENV" -eq 1 ]; then
-              rm -f .env
-            fi
-            rm -rf "$RENDER_DIR" "$CI_ENV_FILE"
-          }
-          trap cleanup EXIT
-
-          if [ ! -f .env ]; then
-            cp "$CI_ENV_FILE" .env
-            CREATED_TEMP_ENV=1
-          fi
-
-          HELP_OUT=$(bash quadlets/install-quadlets.sh --help 2>&1 || true)
-          EXTRA_ARGS=()
-          if printf '%s' "$HELP_OUT" | grep -q -- '--env-file'; then
-            EXTRA_ARGS+=(--env-file "$CI_ENV_FILE")
-          fi
-          if printf '%s' "$HELP_OUT" | grep -q -- '--render-only'; then
-            EXTRA_ARGS+=(--render-only)
-          elif printf '%s' "$HELP_OUT" | grep -q -- '--dry-run'; then
-            EXTRA_ARGS+=(--dry-run)
-          fi
-
-          if printf '%s' "$HELP_OUT" | grep -q -- '--render-dir'; then
-            bash quadlets/install-quadlets.sh "${EXTRA_ARGS[@]}" --render-dir "$RENDER_DIR"
-          else
-            bash quadlets/install-quadlets.sh "${EXTRA_ARGS[@]}"
-          fi
+          bash quadlets/install-quadlets.sh --render-only --env-file "$CI_ENV_FILE" --render-dir "$RENDER_DIR"
 
           python3 - "$RENDER_DIR" <<'PYEOF'
           import configparser
@@ -157,17 +99,7 @@ jobs:
           import sys
 
           render_dir = pathlib.Path(sys.argv[1])
-          unit_suffixes = {
-              '.container',
-              '.network',
-              '.volume',
-              '.pod',
-              '.kube',
-              '.service',
-              '.timer',
-              '.target',
-              '.conf'
-          }
+          unit_suffixes = {'.container', '.network', '.volume', '.pod', '.service', '.timer', '.conf'}
           files = sorted(
               p for p in render_dir.rglob('*')
               if p.is_file() and p.suffix in unit_suffixes
@@ -197,21 +129,15 @@ jobs:
               break
             fi
           done
-          QUADLET_DIR="$RENDER_DIR/containers/systemd"
-          if [ ! -d "$QUADLET_DIR" ]; then
-            QUADLET_DIR="$RENDER_DIR"
-          fi
-          if [ -n "$QUADLET_BIN" ] && [ -n "$(find "$QUADLET_DIR" -maxdepth 1 -type f 2>/dev/null)" ]; then
-            echo "Running Podman Quadlet dry-run via $QUADLET_BIN ($(podman --version 2>/dev/null || echo 'podman'))..."
-            QUADLET_UNIT_DIRS="$QUADLET_DIR" "$QUADLET_BIN" -dryrun -user -no-kmsg-log || {
-              echo "::warning::Podman quadlet -dryrun reported diagnostics (runner Podman version may differ from host)"
-            }
+          if [ -n "$QUADLET_BIN" ]; then
+            QUADLET_UNIT_DIRS="$RENDER_DIR/containers/systemd" "$QUADLET_BIN" -dryrun -user -no-kmsg-log >/dev/null
           fi
 
-  build-and-push:
-    name: Build & Push Dashboard Image
+  build-and-publish-worker:
+    name: Build & Publish ARM64 orbit-worker Image
     needs: lint-and-test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -219,8 +145,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+      - name: Normalize GHCR owner
+        id: repo
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "owner=${OWNER}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -233,25 +162,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@v5
+      - name: Build and push ARM64 orbit-worker image
+        uses: docker/build-push-action@v6
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,prefix=
-
-      - name: Build and push Dashboard Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./dashboard
-          file: ./dashboard/Dockerfile
-          platforms: linux/amd64,linux/arm64
+          context: ./orbit-worker
+          file: ./orbit-worker/Dockerfile
+          platforms: linux/arm64
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.owner }}/alpha-orbit-worker:production
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.owner }}/alpha-orbit-worker:latest
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.owner }}/alpha-orbit-worker:sha-${{ github.sha }}
           labels: |
-            ${{ steps.meta.outputs.labels }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=orbit-worker-arm64
+          cache-to: type=gha,mode=max,scope=orbit-worker-arm64
