@@ -1,9 +1,11 @@
-# Credentials & Secrets Reference (`CREDENTIALS.md`)
+# Credentials & Environment Reference (`CREDENTIALS.md`)
 
-Complete reference of every credential, API key, token, and required environment variable used by **Alpha Prod Orbit**.
+Complete reference of every secret, API key, and configuration variable used by **Alpha Orbit**.
 
 > [!CAUTION]
-> **This repository is public.** Never commit your `.env` file, real API keys, WireGuard private keys, Tailscale auth keys, passwords, or `config/` runtime databases. Store all live values exclusively in your local `.env` (mode `600`, gitignored).
+> **This repository is public.** Never commit `.env`, real API keys, WireGuard private keys, passwords, or `appdata/` runtime databases. Keep `.env` local with mode `0600` (gitignored).
+>
+> **Tailscale credentials do NOT belong in Orbit.** Host `tailscaled.service` manages its own persistent enrollment state under `/var/lib/tailscale/tailscaled.state`. Never store `TS_AUTHKEY` in Orbit's `.env` or `appdata/`.
 
 ---
 
@@ -12,40 +14,35 @@ Complete reference of every credential, API key, token, and required environment
 ```bash
 cp .env.example .env
 chmod 600 .env
-# Populate required values below, then start the stack:
-./scripts/start.sh
+# Populate secrets below, then install/sync Quadlets:
+./quadlets/install-quadlets.sh
 ```
 
-Verify no secrets are tracked before pushing:
+Verify no secrets are tracked before committing:
 
 ```bash
-git ls-files | grep -E '\.env$|supervisor\.pid|config\.xml$' || echo "Clean"
+git ls-files | grep -E '\.env$|config\.xml$|state\.sqlite$' || echo "Clean"
 ```
 
 ---
 
-## 2. Required Credentials Matrix
+## 2. Required Secrets & API Keys
 
 | Variable | Required | Used By | Where to Get / How to Generate |
 | --- | --- | --- | --- |
-| `WARP_PRIVATE_KEY` | **Yes** (if `GLUETUN_VPN_PROVIDER=custom`) | `gluetun` | Generate a WireGuard / Cloudflare WARP keypair (e.g. via `wgcf` or `wg genkey`). Required for Gluetun to start. |
-| `SWITCHER_API_KEY` | **Yes** | `vpn-switcher`, `dashboard` | `python3 -c 'import secrets; print(secrets.token_urlsafe(48))'` |
-| `JELLYFIN_API_KEY` | **Yes** | `dashboard`, `gatekeeper`, `retention` | `http://localhost:8096` → **Dashboard → API Keys → +** |
-| `SEERR_API_KEY` | **Yes** | `dashboard`, `sandbox_supervisor.sh`, `retention` | `http://localhost:5055` → **Settings → General → API Key** |
-| `RADARR_API_KEY` | **Yes** | `dashboard`, `sandbox_supervisor.sh`, `gatekeeper`, `retention`, `unreleased_request_cleaner.py` | `http://localhost:7878` → **Settings → General → API Key** |
-| `SONARR_API_KEY` | **Yes** | `dashboard`, `sandbox_supervisor.sh`, `gatekeeper`, `retention` | `http://localhost:8989` → **Settings → General → API Key** |
-| `PROWLARR_API_KEY` | Recommended | `dashboard`, `start_sandbox.sh` | `http://localhost:9696` → **Settings → General → API Key** |
-| `TMDB_API_KEY` | Optional | `dashboard` (server-side TMDb proxy) | TMDb v3 API key from <https://www.themoviedb.org/settings/api> |
-| `DASHBOARD_ENC_SECRET` | Recommended | `dashboard` (encrypts stored user credentials/tokens) | `openssl rand -hex 32` |
-| `TS_AUTHKEY` | Optional (headless only) | `tailscale` | Reusable/ephemeral key from <https://login.tailscale.com/admin/settings/keys>. If blank, authenticate via browser approval URL on first launch. |
-| `QBIT_USER` / `QBIT_PASS` | Recommended | `qbittorrent`, `sandbox_supervisor.sh`, `stall_detector.py` | Set in qBittorrent WebUI (`http://localhost:8081` → **Tools → Options → Web UI**). If unset, qBittorrent prints a temporary session password in `podman logs alpha-prod-qbittorrent`. |
-| `NTFY_TOKEN` | Optional | `dashboard`, `ntfy` | Access token if using an authenticated `ntfy.sh` or self-hosted ntfy topic. |
+| `WARP_PRIVATE_KEY` | **Yes** (when `GLUETUN_VPN_PROVIDER=custom`) | `alpha-prod-gluetun` | WireGuard / Cloudflare WARP private key (`wgcf` or `wg genkey`). Gluetun cannot establish a tunnel without it. |
+| `JELLYFIN_API_KEY` | **Yes** | `alpha-orbit-worker` | Jellyfin (`127.0.0.1:8096`) -> **Dashboard -> API Keys -> +** |
+| `SEERR_API_KEY` | **Yes** | `alpha-orbit-worker` | Seerr (`127.0.0.1:5055`) -> **Settings -> General -> API Key** |
+| `RADARR_API_KEY` | **Yes** | `alpha-orbit-worker`, `configure-profiles.py` | Radarr (`127.0.0.1:7878`) -> **Settings -> General -> API Key** |
+| `SONARR_API_KEY` | **Yes** | `alpha-orbit-worker`, `configure-profiles.py` | Sonarr (`127.0.0.1:8989`) -> **Settings -> General -> API Key** |
+| `PROWLARR_API_KEY` | Recommended | `inventory-and-backup.sh` | Prowlarr (`127.0.0.1:9696`) -> **Settings -> General -> API Key** |
+| `QBIT_USER` / `QBIT_PASS` | Optional (when subnet whitelist is enabled) | `alpha-orbit-worker` | Set in qBittorrent WebUI (`127.0.0.1:8081`). When `QBIT_PASS` is empty and `172.31.0.0/24` is in qBittorrent `AuthSubnetWhitelist`, `orbit-worker` authenticates over the private bridge without password login. |
 
 ---
 
 ## 3. VPN Provider Credentials (Gluetun)
 
-Only fill the section matching your chosen `GLUETUN_VPN_PROVIDER` (`custom` | `cloudflare` | `protonvpn` | `windscribe` | `mullvad` | `airvpn`) and `GLUETUN_VPN_TYPE` (`wireguard` | `openvpn`).
+Only populate the section matching `GLUETUN_VPN_PROVIDER` (`custom` | `cloudflare` | `protonvpn` | `windscribe` | `mullvad` | `airvpn`) and `GLUETUN_VPN_TYPE` (`wireguard` | `openvpn`).
 
 ### Cloudflare WARP / Custom WireGuard (Default)
 
@@ -53,109 +50,77 @@ Only fill the section matching your chosen `GLUETUN_VPN_PROVIDER` (`custom` | `c
 | --- | --- | --- |
 | `GLUETUN_VPN_PROVIDER` | `custom` | Active Gluetun provider |
 | `GLUETUN_VPN_TYPE` | `wireguard` | Tunnel protocol |
-| `WARP_PRIVATE_KEY` | `<base64-wireguard-private-key>` | **Required**; Gluetun crash-loops without it |
+| `WARP_PRIVATE_KEY` | `<base64-wireguard-private-key>` | **Required** |
 | `WARP_ADDRESS` | `172.16.0.2/32` | Assigned WireGuard interface address |
 | `WARP_PUBLIC_KEY` | `bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=` | Cloudflare WARP public peer key (public constant) |
-| `WARP_ENDPOINT_IP` | `162.159.192.5` | Auto-tuned hourly by `fast_server_scanner.py` |
+| `WARP_ENDPOINT_IP` | `162.159.192.5` | WireGuard endpoint IP |
 | `WARP_ENDPOINT_PORT` | `2408` | WireGuard UDP port |
 
 ### Alternate Providers (Optional)
 
-| Provider | Variables | Source |
-| --- | --- | --- |
-| ProtonVPN | `PROTON_USER`, `PROTON_PASS` | <https://protonvpn.com> (OpenVPN / WireGuard credentials) |
-| Windscribe | `WINDSCRIBE_USER`, `WINDSCRIBE_PASS` | <https://windscribe.com> (control panel) |
-| Mullvad | `MULLVAD_PRIVATE_KEY`, `MULLVAD_ADDRESSES` | <https://mullvad.net> (WireGuard config generator) |
-| AirVPN | `AIRVPN_KEY` | <https://airvpn.org/generator/> |
+| Provider | Variables |
+| --- | --- |
+| ProtonVPN | `PROTON_USER`, `PROTON_PASS` |
+| Windscribe | `WINDSCRIBE_USER`, `WINDSCRIBE_PASS` |
+| Mullvad | `MULLVAD_PRIVATE_KEY`, `MULLVAD_ADDRESSES` |
+| AirVPN | `AIRVPN_KEY` |
 
 ---
 
 ## 4. Non-Secret Configuration Variables
 
-### Storage & Directory Layout
-
-| Variable | Default / Example | Purpose |
-| --- | --- | --- |
-| `SERVER_CONFIG_DIR` | `./config` | Per-app configs, SQLite DBs, runtime state, and `logs/` (gitignored) |
-| `SERVER_MEDIA_DIR` | `./media` | Per-app media (`jellyfin/`, `downloads/`, `clamav/`) (gitignored) |
-| `SERVER_DATA_DIR` | `./media` | Legacy fallback alias for scripts referencing `SERVER_DATA_DIR` |
-| `ALPHA_MOUNT_POINT` | `/run/media/<user>/Alpha` | Storage drive mount point verified by startup scripts & dashboard |
-
-### Tailscale & Networking
+### Storage, Host Identity & Deployment
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TS_HOSTNAME` | `alpha-prod-orbit` | Tailscale MagicDNS node name (prev. server used `alpha-home-server`) |
-| `TS_USERSPACE` | `true` | Tailscale userspace networking mode |
-| `TS_EXTRA_ARGS` | *(empty)* | Extra flags passed to `tailscale up` |
+| `ORBIT_DATA_DIR` | `/data` | Canonical host storage root containing `appdata/`, `downloads/`, `media/`, `backups/` (e.g., `/opt/alpha-orbit/data`) |
+| `TZ` | `UTC` | Container timezone |
+| `PUID` / `PGID` | `1000` / `1000` | Rootless container UID/GID for Arr, qBittorrent, and `orbit-worker` |
+| `TAILSCALE_FQDN` | *(empty)* | Actual host MagicDNS FQDN from `tailscale status --json` (`Self.DNSName`); used to render `JELLYFIN_PublishedServerUrl=https://<fqdn>:8443` |
+| `JELLYFIN_PUBLIC_URL` | *(derived)* | Optional explicit override for `JELLYFIN_PublishedServerUrl` |
+| `GHCR_OWNER` | `siddhantdeshwal1` | Lowercase GitHub owner for `ghcr.io/<owner>/alpha-orbit-worker` |
+| `WORKER_IMAGE_NAME` | `alpha-orbit-worker` | GHCR package name pulled by `scripts/pull-deploy.sh` |
+| `IMAGE_TAG` | `production` | Release tag polled every 5 minutes by `alpha-orbit-pull-deploy.timer` |
+| `ENABLE_FLARESOLVERR` | `false` | Set `true` only if a required Prowlarr indexer fails without FlareSolverr |
 
-### Internal Service URLs
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `DASHBOARD_URL` | `http://127.0.0.1:3000` | Central Cockpit Dashboard URL |
-| `JELLYFIN_URL` | `http://127.0.0.1:8096` | Host/loopback Jellyfin URL |
-| `JELLYFIN_INTERNAL_URL` | `http://alpha-prod-tailscale:8096` | Container-internal Jellyfin URL over `alpha_prod_default` |
-| `SEERR_URL` | `http://127.0.0.1:5055` | Seerr API base URL |
-| `PODMAN_SOCKET` | `/run/podman/podman.sock` | Container-internal Podman API socket path |
-
-### Push Notifications (`ntfy`)
+### `orbit-worker` Policy Controls
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NTFY_URL` | `https://ntfy.sh` | Push server base URL (or `http://127.0.0.1:8003` for self-hosted) |
-| `NTFY_TOPIC` | `alpha-prod-alerts` | Notification topic name |
-
-### Lifecycle & Retention Tuning
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `SANDBOX_COOLDOWN_MINUTES` | `30` | Idle minutes before ingestion workers park |
-| `STALL_THRESHOLD_SECONDS` | `900` | Seconds before a torrent is flagged stalled |
-| `STALL_THRESHOLD_MINUTES` | `15` | Minutes counterpart for stall detector |
-| `NO_RESULT_HOURS` | `6` | Delay before retrying empty searches |
-| `SEARCH_TIMEOUT_SECONDS` | `30` | Indexer search timeout |
-| `DISCOVERY_TIMEOUT_SECONDS` | `45` | Discovery request timeout |
-| `DISCOVERY_TTL_MINUTES` | `30` | Discovery cache TTL |
-| `MAX_SEARCH_RETRIES` | `3` | Retry count per failed search |
-| `RETRY_BACKOFF_BASE_MINUTES` | `5` | Exponential backoff base |
-| `INACTIVE_MAX_AGE_DAYS` | `7` | Retention threshold for inactive media |
-| `UNWATCHED_MAX_AGE_DAYS` | `7` | Retention threshold for unwatched media |
-| `UNMONITOR_ON_DELETE` | `true` | Unmonitor deleted items in Radarr/Sonarr |
-
-### Container Image Overrides (Optional / ARM64)
-
-| Variable | Default |
-| --- | --- |
-| `GHCR_DASHBOARD_IMAGE` | `ghcr.io/<your-github-username>/alpha-prod-dashboard:latest` |
-| `FLARESOLVERR_IMAGE` | `ghcr.io/flaresolverr/flaresolverr:latest` |
+| `QBIT_MOVIE_CATEGORIES` | `movies,radarr` | qBittorrent categories routed to Radarr |
+| `QBIT_SERIES_CATEGORIES` | `series,tv-sonarr` | qBittorrent categories routed to Sonarr |
+| `QBIT_POST_IMPORT_POLICY` | `delete_files` | Action applied **only after** Arr confirms import (`delete_files` \| `delete_torrent` \| `pause` \| `keep`) |
+| `POLL_INTERVAL_SECONDS` | `60` | qBittorrent & request poll interval |
+| `STABILITY_POLLS_REQUIRED` | `2` | Consecutive identical file-size snapshots required before validation |
+| `MIN_VIDEO_BYTES` | `10485760` | Minimum accepted video size (10 MiB) |
+| `MAX_IMPORT_ATTEMPTS` | `5` | Max Arr import retries before marking job `failed` |
+| `IMPORT_BACKOFF_BASE_SECONDS` | `120` | Initial retry backoff delay |
+| `IMPORT_BACKOFF_MAX_SECONDS` | `3600` | Upper bound for exponential backoff |
+| `NO_RESULT_HOURS` | `6` | Window before cancelling unfulfilled approved Seerr requests |
+| `STALL_THRESHOLD_MINUTES` | `30` | Minutes of zero-speed `stalledDL`/`metaDL` before recording a `download_stalled` event |
+| `RETENTION_INACTIVE_DAYS` | `5` | Full 24-hour periods without server-reported Jellyfin playback |
+| `RETENTION_INTERVAL_SECONDS` | `86400` | Daily retention cadence |
+| `RETENTION_DELETE_ENABLED` | `false` | Report-only by default; enable only after reviewing `retention-report.json` |
 
 ---
 
 ## 5. Runtime Credential Files (Never Commit)
 
-In addition to `.env`, these gitignored files under `config/` contain live credentials or session state and must be backed up securely offline:
-
 | Path | Contains |
 | --- | --- |
-| `.env` | All environment secrets listed above (`chmod 600`) |
-| `config/tailscale/tailscaled.state` | Tailscale node identity & private WireGuard key |
-| `config/jellyfin/data/jellyfin.db` | Jellyfin users, password hashes, and API keys |
-| `config/seerr/settings.json` & `config/seerr/db/db.sqlite3` | Seerr API key, Jellyfin/Radarr/Sonarr integration keys, users |
-| `config/radarr/config.xml` & `config/radarr/radarr.db` | Radarr API key, indexer & download client credentials |
-| `config/sonarr/config.xml` & `config/sonarr/sonarr.db` | Sonarr API key, indexer & download client credentials |
-| `config/prowlarr/config.xml` & `config/prowlarr/prowlarr.db` | Prowlarr API key & tracker credentials |
-| `config/qbittorrent/qBittorrent/qBittorrent.conf` | qBittorrent WebUI credentials hash |
+| `/opt/alpha-orbit/.env` | Environment secrets (`chmod 600`) |
+| `~/.config/containers/systemd/alpha-orbit-mapped.env` | Generated Gluetun VPN mapping (`chmod 600`) |
+| `/var/lib/tailscale/tailscaled.state` | Shared host Tailscale node key (host infrastructure, outside Orbit) |
+| `${ORBIT_DATA_DIR}/appdata/jellyfin/data/jellyfin.db` | Jellyfin users, hashes, API keys |
+| `${ORBIT_DATA_DIR}/appdata/seerr/settings.json` & `db/db.sqlite3` | Seerr API key, Jellyfin/Arr integrations, users |
+| `${ORBIT_DATA_DIR}/appdata/{radarr,sonarr,prowlarr}/config.xml` | Arr API keys & database configs |
+| `${ORBIT_DATA_DIR}/appdata/qbittorrent/qBittorrent/qBittorrent.conf` | qBittorrent WebUI settings |
+| `${ORBIT_DATA_DIR}/appdata/orbit-worker/state.sqlite` | Worker jobs, retention state, and event history |
 
 ---
 
 ## 6. Secret Rotation Checklist
 
-If any credential is ever exposed:
-
-1. **Gluetun / WARP:** Regenerate WireGuard private key and update `WARP_PRIVATE_KEY` in `.env`, then restart `alpha-prod-gluetun`.
-2. **VPN Switcher:** Generate a new token for `SWITCHER_API_KEY` and restart `alpha-prod-vpn-switcher` and `alpha-prod-dashboard`.
-3. **Jellyfin / Seerr / Radarr / Sonarr / Prowlarr:** Revoke and regenerate each API key in its web UI, update `.env` and cross-app integrations (Seerr, JellyBridge, Radarr/Sonarr/Prowlarr).
-4. **Tailscale:** Revoke compromised auth keys and/or nodes at <https://login.tailscale.com/admin/machines>.
-5. **TMDb / ntfy:** Rotate keys/tokens in their respective dashboards and update `.env`.
-6. **Dashboard:** Rotate `DASHBOARD_ENC_SECRET` and restart `alpha-prod-dashboard`.
+1. **Gluetun / WARP**: Regenerate WireGuard private key -> update `WARP_PRIVATE_KEY` in `.env` -> `./quadlets/install-quadlets.sh --sync` -> `systemctl --user restart alpha-prod-gluetun.service`.
+2. **Jellyfin / Seerr / Radarr / Sonarr / Prowlarr**: Regenerate each API key in its UI -> update `.env` and cross-app links (Seerr <-> Jellyfin/Radarr/Sonarr, Prowlarr <-> Radarr/Sonarr) -> `systemctl --user restart alpha-orbit-worker.service`.
+3. **Host Tailscale**: Rotate/revoke node at <https://login.tailscale.com/admin/machines> (managed independently of Orbit).

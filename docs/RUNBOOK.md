@@ -49,12 +49,13 @@ Internal container-to-container calls always use Podman DNS names (`http://alpha
    ./quadlets/install-quadlets.sh
    ```
    Pass `--enable-flaresolverr` (or set `ENABLE_FLARESOLVERR=true`) **only** if testing proves a required indexer fails without FlareSolverr.
-5. Link Seerr (`http://127.0.0.1:5055`) to Jellyfin (`http://alpha-prod-jellyfin:8096`), Radarr (`http://alpha-prod-radarr:7878`), and Sonarr (`http://alpha-prod-sonarr:8989`).
-6. In Jellyfin Dashboard -> Users, enable **Allow media downloading** for intended users so Streamyfin offline downloads work.
+5. Link Seerr (`https://<fqdn>:8444`) to Jellyfin (`http://alpha-prod-jellyfin:8096`, external URL `https://<fqdn>:8443`), Radarr (`http://alpha-prod-radarr:7878`), and Sonarr (`http://alpha-prod-sonarr:8989`). Enable **`trustProxy: true`** and set `applicationUrl` to `https://<fqdn>:8444` in Seerr so session cookies persist behind Tailscale Serve HTTPS.
+6. In Jellyfin (`https://<fqdn>:8443`) -> Dashboard -> Libraries, ensure `Movies` points to `/data/media/movies` and `Series` to `/data/media/series`. Under Dashboard -> Users, enable **Allow media downloading** for intended users so Streamyfin offline downloads work. In the Streamyfin Jellyfin plugin (`Jellyfin.Plugin.Streamyfin.xml`), set `jellyseerrServerUrl` to `https://<fqdn>:8444` so Streamyfin automatically connects to Seerr via Quick Connect.
 7. Configure qBittorrent (`http://127.0.0.1:8081`):
    - Default save path: `/data/downloads/complete`
    - Incomplete downloads path: `/data/downloads/incomplete`
-   - Categories: `movies` -> `/data/downloads/complete/movies`, `series` -> `/data/downloads/complete/series`
+   - Categories: `movies` / `radarr` -> `/data/downloads/complete/movies`, `series` / `tv-sonarr` -> `/data/downloads/complete/series`
+   - `AuthSubnetWhitelist` includes `172.31.0.0/24` (private `alpha_prod_internal` bridge) and `AutoRun` is disabled.
 
 ---
 
