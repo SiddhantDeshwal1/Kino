@@ -96,7 +96,8 @@ def build_profile_payload(
         "items": items,
         "minFormatScore": 0,
         "cutoffFormatScore": 0,
-        "formatItems": [],
+        "minUpgradeFormatScore": max(1, int(template_profile.get("minUpgradeFormatScore") or 1)),
+        "formatItems": json.loads(json.dumps(template_profile.get("formatItems") or [])),
     }
     if "language" in template_profile:
         payload["language"] = template_profile["language"]

@@ -327,6 +327,14 @@ ensure_storage_layout() {
         /var/tmp/jellyfin-cache/transcodes \
         /var/tmp/jellyfin-cache/trickplay
 
+    if command -v podman >/dev/null 2>&1; then
+        podman unshare chown -R "${PUID}:${PGID}" \
+            "$DATA_DIR/appdata/orbit-worker" \
+            "$DATA_DIR/downloads" \
+            "$DATA_DIR/media" 2>/dev/null || true
+        podman unshare chown -R 0:0 "$DATA_DIR/appdata/orbit-worker/releases" 2>/dev/null || true
+    fi
+
     log "INFO" "Verified storage layout under $DATA_DIR"
 }
 
