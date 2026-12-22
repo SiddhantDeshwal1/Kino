@@ -94,6 +94,10 @@ class QBitClient:
 
     def _ensure_auth(self) -> None:
         if not self._authenticated:
+            if not self.password:
+                # Support subnet-whitelisted qBittorrent WebUI without password auth
+                self._authenticated = True
+                return
             self.login()
 
     def _request_with_reauth(
@@ -103,7 +107,10 @@ class QBitClient:
         url = f"{self.base_url}{path}"
         for attempt in range(2):
             data = None
-            headers: Dict[str, str] = {}
+            headers: Dict[str, str] = {
+                "Origin": self.base_url,
+                "Referer": f"{self.base_url}/",
+            }
             if form is not None:
                 data = urllib.parse.urlencode(form).encode("utf-8")
                 headers["Content-Type"] = "application/x-www-form-urlencoded"
@@ -118,7 +125,7 @@ class QBitClient:
                     except json.JSONDecodeError:
                         return raw
             except urllib.error.HTTPError as exc:
-                if exc.code == 403 and attempt == 0:
+                if exc.code == 403 and attempt == 0 and self.password:
                     self._authenticated = False
                     self.login()
                     continue
