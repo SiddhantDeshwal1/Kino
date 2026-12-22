@@ -1,0 +1,11 @@
+[Unit]
+Description=Alpha Orbit Internal Automation Network (alpha_prod_internal)
+
+[Network]
+NetworkName=alpha_prod_internal
+Driver=bridge
+Internal=false
+Subnet=172.31.0.0/24
+
+[Install]
+WantedBy=default.target

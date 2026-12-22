@@ -1,21 +1,29 @@
 [Unit]
-Description=Alpha Prod Orbit - Seerr Media Discovery & Requests
-After=alpha-prod-tailscale.service alpha-prod-jellyfin.service
-BindsTo=alpha-prod-tailscale.service
-PartOf=alpha-prod-tailscale.service
+Description=Alpha Orbit - Seerr Media Discovery & Requests
+After=alpha_prod_default-network.service alpha-prod-jellyfin.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
 
 [Container]
 ContainerName=alpha-prod-seerr
-Image=ghcr.io/seerr-team/seerr:latest
-Network=alpha-prod-tailscale.container
+Image=__SEERR_IMAGE__
+Network=alpha_prod_default.network
+NetworkAlias=alpha-prod-seerr
+PublishPort=127.0.0.1:5055:5055
 Environment=LOG_LEVEL=info
 Environment=PORT=5055
-Environment=TZ=Asia/Kolkata
-Volume=__APP_DIR__/seerr:/app/config:Z
+Environment=TZ=__TZ__
+Volume=__DATA_DIR__/appdata/seerr:/app/config:Z
+
+HealthCmd=wget -qO- http://127.0.0.1:5055/api/v1/status >/dev/null || exit 1
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=30s
 
 [Service]
-Restart=always
-RestartSec=5
+Restart=on-failure
+RestartSec=10
 TimeoutStartSec=300
 MemoryHigh=384M
 MemoryMax=512M

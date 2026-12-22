@@ -1,0 +1,18 @@
+[Unit]
+Description=Alpha Orbit Worker GHCR Pull & Immutable Digest Auto-Deploy
+Documentation=file://__APP_DIR__/docs/RUNBOOK.md
+After=network-online.target podman.socket
+Wants=network-online.target podman.socket
+
+[Service]
+Type=oneshot
+WorkingDirectory=__APP_DIR__
+EnvironmentFile=-__APP_DIR__/.env
+Environment=ORBIT_DATA_DIR=__DATA_DIR__
+Environment=RELEASES_DIR=__DATA_DIR__/appdata/orbit-worker/releases
+Environment=QUADLET_DIR=%h/.config/containers/systemd
+ExecStart=__APP_DIR__/scripts/pull-deploy.sh
+TimeoutStartSec=300s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=alpha-orbit-pull-deploy

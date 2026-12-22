@@ -1,0 +1,37 @@
+[Unit]
+Description=Alpha Orbit - Sonarr (Series Automation & Library Manager)
+After=alpha_prod_internal-network.service alpha_prod_default-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Container]
+ContainerName=alpha-prod-sonarr
+Image=__SONARR_IMAGE__
+Network=alpha_prod_internal.network
+Network=alpha_prod_default.network
+NetworkAlias=alpha-prod-sonarr
+PublishPort=127.0.0.1:8989:8989
+Environment=PUID=__PUID__
+Environment=PGID=__PGID__
+Environment=TZ=__TZ__
+Volume=__DATA_DIR__/appdata/sonarr:/config:Z
+Volume=__DATA_DIR__/downloads:/data/downloads:ro,z
+Volume=__DATA_DIR__/media/series:/data/media/series:z
+Tmpfs=/tmp:rw,noexec,nosuid,size=128M
+NoNewPrivileges=true
+SecurityLabelDisable=false
+
+HealthCmd=curl -fsS http://127.0.0.1:8989/ping >/dev/null || exit 1
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=30s
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+MemoryMax=384M
+
+[Install]
+WantedBy=default.target

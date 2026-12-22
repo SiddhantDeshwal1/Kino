@@ -1,0 +1,13 @@
+[Unit]
+Description=Alpha Orbit Worker Auto-Deploy Timer (Every 5 Minutes)
+Documentation=file://__APP_DIR__/docs/RUNBOOK.md
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15s
+Persistent=true
+Unit=alpha-orbit-pull-deploy.service
+
+[Install]
+WantedBy=timers.target

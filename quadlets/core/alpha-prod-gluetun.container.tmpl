@@ -1,19 +1,14 @@
 [Unit]
-Description=Alpha Prod Orbit - Gluetun VPN Gateway with Hardware Kill-Switch
-After=alpha-prod-tailscale.service
+Description=Alpha Orbit - Gluetun VPN Gateway with Firewall Kill-Switch
+StartLimitIntervalSec=300
+StartLimitBurst=10
 
 [Container]
 ContainerName=alpha-prod-gluetun
-Image=docker.io/qmcgaw/gluetun:latest
-Network=alpha_prod_sandbox_net.network
-Network=alpha_prod_default.network
+Image=__GLUETUN_IMAGE__
+Network=alpha_prod_internal.network
 NetworkAlias=alpha-prod-gluetun
 NetworkAlias=alpha-prod-qbittorrent
-NetworkAlias=alpha-prod-radarr
-NetworkAlias=alpha-prod-sonarr
-NetworkAlias=alpha-prod-prowlarr
-AddHost=alpha-prod-flaresolverr:172.31.0.19
-AddHost=alpha-prod-tailscale:10.89.0.2
 AddCapability=NET_ADMIN
 AddDevice=/dev/net/tun
 NoNewPrivileges=true
@@ -28,27 +23,21 @@ Environment=HEALTH_VPN_DURATION_INITIAL=20s
 Environment=HEALTH_VPN_DURATION_ADDITION=30s
 Environment=HEALTH_SUCCESS_WAIT_DURATION=10s
 Environment=FIREWALL=on
-Environment=FIREWALL_OUTBOUND_SUBNETS=172.31.0.0/24,10.89.0.0/24
-Environment=FIREWALL_INPUT_PORTS=7878,8989,9696,8080,8000,8888
-Environment=HTTPPROXY=on
+Environment=FIREWALL_OUTBOUND_SUBNETS=172.31.0.0/24
+Environment=FIREWALL_INPUT_PORTS=8080
 Environment=VPN_INTERFACE=tun0
-Environment='HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"none"}'
-PublishPort=127.0.0.1:8000:8000
-PublishPort=127.0.0.1:8888:8888
 PublishPort=127.0.0.1:8081:8080
-PublishPort=127.0.0.1:7878:7878
-PublishPort=127.0.0.1:8989:8989
-PublishPort=127.0.0.1:9696:9696
-Volume=__APP_DIR__/sandbox/gluetun:/gluetun:Z
-HealthCmd=wget -qO- http://127.0.0.1:9999
+Volume=__DATA_DIR__/appdata/gluetun:/gluetun:Z
+
+HealthCmd=wget -qO- http://127.0.0.1:9999 >/dev/null || exit 1
 HealthInterval=15s
 HealthTimeout=5s
 HealthRetries=5
-HealthStartPeriod=15s
+HealthStartPeriod=20s
 
 [Service]
-Restart=always
-RestartSec=5
+Restart=on-failure
+RestartSec=10
 TimeoutStartSec=300
 MemoryMax=128M
 

@@ -1,0 +1,45 @@
+[Unit]
+Description=Alpha Orbit - Validation, Import, Expiry & Retention Worker
+After=alpha_prod_internal-network.service alpha_prod_default-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Container]
+ContainerName=alpha-orbit-worker
+Image=__ORBIT_WORKER_IMAGE__
+Network=alpha_prod_internal.network
+Network=alpha_prod_default.network
+NetworkAlias=alpha-orbit-worker
+PublishPort=127.0.0.1:8099:8099
+EnvironmentFile=__APP_DIR__/.env
+Environment=ORBIT_DATA_DIR=/data
+Environment=ORBIT_APPDATA_DIR=/config
+Environment=QBIT_URL=http://alpha-prod-gluetun:8080
+Environment=RADARR_URL=http://alpha-prod-radarr:7878
+Environment=SONARR_URL=http://alpha-prod-sonarr:8989
+Environment=SEERR_URL=http://alpha-prod-seerr:5055
+Environment=JELLYFIN_INTERNAL_URL=http://alpha-prod-jellyfin:8096
+Environment=HEALTH_HOST=0.0.0.0
+Environment=HEALTH_PORT=8099
+Volume=__DATA_DIR__/appdata/orbit-worker:/config:Z
+Volume=__DATA_DIR__/downloads:/data/downloads:z
+Volume=__DATA_DIR__/media:/data/media:z
+Tmpfs=/tmp:rw,noexec,nosuid,size=64M
+NoNewPrivileges=true
+SecurityLabelDisable=false
+
+HealthCmd=python3 -m orbit_worker healthcheck
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=15s
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+MemoryHigh=192M
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

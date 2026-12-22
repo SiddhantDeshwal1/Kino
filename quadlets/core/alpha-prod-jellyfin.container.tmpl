@@ -1,31 +1,32 @@
 [Unit]
-Description=Alpha Prod Orbit - Jellyfin Cinema Server
-After=alpha-prod-tailscale.service
-BindsTo=alpha-prod-tailscale.service
-PartOf=alpha-prod-tailscale.service
+Description=Alpha Orbit - Jellyfin Media Server
+After=alpha_prod_default-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
 
 [Container]
 ContainerName=alpha-prod-jellyfin
-Image=docker.io/jellyfin/jellyfin:latest
-Network=alpha-prod-tailscale.container
+Image=__JELLYFIN_IMAGE__
+Network=alpha_prod_default.network
+NetworkAlias=alpha-prod-jellyfin
+PublishPort=127.0.0.1:8096:8096
 User=0
 Group=0
-Environment=JELLYFIN_PublishedServerUrl=http://__TS_HOSTNAME__:8096
-Volume=__DATA_DIR__/jellyfin/config:/config:Z
+Environment=JELLYFIN_PublishedServerUrl=__JELLYFIN_PUBLIC_URL__
+Volume=__DATA_DIR__/appdata/jellyfin:/config:Z
 Volume=/var/tmp/jellyfin-cache:/cache:Z
 Volume=/var/tmp/jellyfin-cache/transcodes:/cache/transcodes:Z
-Volume=__DATA_DIR__/jellyfin/media/Entertainment:/media/entertainment:Z
-Volume=__DATA_DIR__/seerr/media/download/completed:/media/downloads:ro,Z
-Volume=__APP_DIR__/jellyfin/index.html:/jellyfin/jellyfin-web/index.html:ro,Z
-Volume=__APP_DIR__/jellyfin/custom-details-hero.js:/jellyfin/jellyfin-web/custom-details-hero.js:ro,Z
-Volume=__APP_DIR__/jellyfin/custom-hover-preview.js:/jellyfin/jellyfin-web/custom-hover-preview.js:ro,Z
-Volume=__APP_DIR__/jellyfin/custom-discover-request.js:/jellyfin/jellyfin-web/custom-discover-request.js:ro,Z
-Volume=__APP_DIR__/jellyfin/custom-signup-request.js:/jellyfin/jellyfin-web/custom-signup-request.js:ro,Z
-Volume=__DATA_DIR__/jellyfin/data/JellyBridge:/data/JellyBridge:Z
+Volume=__DATA_DIR__/media:/data/media:ro,Z
+
+HealthCmd=curl -fsS http://127.0.0.1:8096/health >/dev/null || exit 1
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=45s
 
 [Service]
-Restart=always
-RestartSec=5
+Restart=on-failure
+RestartSec=10
 TimeoutStartSec=300
 MemoryHigh=1536M
 MemoryMax=2048M

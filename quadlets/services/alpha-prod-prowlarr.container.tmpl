@@ -1,0 +1,34 @@
+[Unit]
+Description=Alpha Orbit - Prowlarr (Indexer Manager)
+After=alpha_prod_internal-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Container]
+ContainerName=alpha-prod-prowlarr
+Image=__PROWLARR_IMAGE__
+Network=alpha_prod_internal.network
+NetworkAlias=alpha-prod-prowlarr
+PublishPort=127.0.0.1:9696:9696
+Environment=PUID=__PUID__
+Environment=PGID=__PGID__
+Environment=TZ=__TZ__
+Volume=__DATA_DIR__/appdata/prowlarr:/config:Z
+Tmpfs=/tmp:rw,noexec,nosuid,size=128M
+NoNewPrivileges=true
+SecurityLabelDisable=false
+
+HealthCmd=curl -fsS http://127.0.0.1:9696/ping >/dev/null || exit 1
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=30s
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

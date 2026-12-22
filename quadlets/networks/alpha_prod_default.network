@@ -1,5 +1,5 @@
 [Unit]
-Description=Alpha Prod Orbit Core Network (alpha_prod_default)
+Description=Alpha Orbit Core Network (alpha_prod_default)
 
 [Network]
 NetworkName=alpha_prod_default

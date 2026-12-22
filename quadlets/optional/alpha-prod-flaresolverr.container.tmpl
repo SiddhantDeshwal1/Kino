@@ -1,0 +1,25 @@
+[Unit]
+Description=Alpha Orbit - Optional FlareSolverr Proxy (Enable Only If Required By An Indexer)
+After=alpha_prod_internal-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Container]
+ContainerName=alpha-prod-flaresolverr
+Image=__FLARESOLVERR_IMAGE__
+Network=alpha_prod_internal.network
+NetworkAlias=alpha-prod-flaresolverr
+PublishPort=127.0.0.1:8191:8191
+Environment=LOG_LEVEL=info
+Environment=CAPTCHA_SOLVER=none
+Environment=TZ=__TZ__
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+MemoryMax=384M
+
+[Install]
+WantedBy=default.target

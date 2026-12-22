@@ -1,0 +1,37 @@
+[Unit]
+Description=Alpha Orbit - qBittorrent (VPN-Gated Download Client)
+After=alpha-prod-gluetun.service
+BindsTo=alpha-prod-gluetun.service
+PartOf=alpha-prod-gluetun.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Container]
+ContainerName=alpha-prod-qbittorrent
+Image=__QBITTORRENT_IMAGE__
+Network=alpha-prod-gluetun.container
+Environment=PUID=__PUID__
+Environment=PGID=__PGID__
+Environment=TZ=__TZ__
+Environment=WEBUI_PORT=8080
+Environment=TORRENTING_PORT=6881
+Volume=__DATA_DIR__/appdata/qbittorrent:/config:Z
+Volume=__DATA_DIR__/downloads:/data/downloads:z
+Tmpfs=/tmp:rw,noexec,nosuid,size=128M
+NoNewPrivileges=true
+SecurityLabelDisable=false
+
+HealthCmd=curl -fsS http://127.0.0.1:8080/ >/dev/null || exit 1
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=20s
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target
