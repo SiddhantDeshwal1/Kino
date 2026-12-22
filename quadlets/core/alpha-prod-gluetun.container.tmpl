@@ -12,6 +12,7 @@ NetworkAlias=alpha-prod-qbittorrent
 AddCapability=NET_ADMIN
 AddDevice=/dev/net/tun
 NoNewPrivileges=true
+SecurityLabelDisable=true
 EnvironmentFile=__APP_DIR__/.env
 EnvironmentFile=%h/.config/containers/systemd/alpha-orbit-mapped.env
 Environment=DNS_UPSTREAM_RESOLVER_TYPE=plain
