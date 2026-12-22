@@ -1,0 +1,16 @@
+[Unit]
+Description=Shared Host Tailscale Serve Private HTTPS Route Reconciler
+Documentation=https://tailscale.com/docs/reference/tailscale-cli/serve
+After=tailscaled.service network-online.target
+Wants=tailscaled.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/local/sbin/tailscale-reconcile-serve.py --registry /etc/tailscale-serve/service-registry.json
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=tailscale-serve-reconcile
+
+[Install]
+WantedBy=multi-user.target

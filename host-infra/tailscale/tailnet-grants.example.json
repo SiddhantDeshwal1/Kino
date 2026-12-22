@@ -1,0 +1,24 @@
+{
+  "groups": {
+    "group:orbit-admins": ["admin@example.com"],
+    "group:media-users": ["admin@example.com", "family1@example.com"],
+    "group:immich-users": ["admin@example.com"]
+  },
+  "grants": [
+    {
+      "src": ["group:media-users"],
+      "dst": ["tag:private-apps-host"],
+      "ip": ["tcp:8443", "tcp:8444"]
+    },
+    {
+      "src": ["group:immich-users"],
+      "dst": ["tag:private-apps-host"],
+      "ip": ["tcp:8445"]
+    },
+    {
+      "src": ["group:orbit-admins"],
+      "dst": ["tag:private-apps-host"],
+      "ip": ["tcp:22"]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "description": "Shared host Tailscale Serve private HTTPS port registry (8443-8499; port 443 reserved for public Caddy/WikiMe)",
+  "reserved_port_range": {
+    "min": 8443,
+    "max": 8499
+  },
+  "services": [
+    {
+      "name": "jellyfin",
+      "owner": "alpha-orbit",
+      "https_port": 8443,
+      "backend": "http://127.0.0.1:8096",
+      "enabled": true
+    },
+    {
+      "name": "seerr",
+      "owner": "alpha-orbit",
+      "https_port": 8444,
+      "backend": "http://127.0.0.1:5055",
+      "enabled": true
+    },
+    {
+      "name": "immich",
+      "owner": "immich",
+      "https_port": 8445,
+      "backend": "http://127.0.0.1:2283",
+      "enabled": false,
+      "notes": "Enable only when Immich is deployed on 127.0.0.1:2283"
+    }
+  ]
+}
