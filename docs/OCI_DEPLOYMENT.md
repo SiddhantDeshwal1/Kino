@@ -61,7 +61,7 @@ Keep OCI VCN Security Lists and `firewalld` closed for ports `8443–8499`, `809
 ```bash
 sudo mkdir -p /opt/alpha-orbit
 sudo chown "$USER:$USER" /opt/alpha-orbit
-git clone https://github.com/<your-github-username>/alpha-orbit.git /opt/alpha-orbit
+git clone https://github.com/SiddhantDeshwal1/Kino.git /opt/alpha-orbit
 cd /opt/alpha-orbit
 
 cp .env.example .env
