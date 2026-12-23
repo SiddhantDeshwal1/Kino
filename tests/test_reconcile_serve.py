@@ -80,10 +80,10 @@ class ReconcileServeTests(unittest.TestCase):
         }
         mock_bin, state_file, calls_file = _write_mock_tailscale(self.root, unrelated)
 
-        # First run: applies Jellyfin (8443) and Seerr (8444), skips disabled Immich (8445)
+        # First run: applies Jellyfin (8443), Seerr (8444), and Pulse (8446); skips disabled Immich (8445)
         res1 = reconcile_serve.reconcile(REGISTRY_DEFAULT, tailscale_bin=str(mock_bin))
         self.assertEqual(res1["fqdn"], "alpha-host.tail99999.ts.net")
-        self.assertEqual([a["name"] for a in res1["applied"]], ["jellyfin", "seerr"])
+        self.assertEqual([a["name"] for a in res1["applied"]], ["jellyfin", "seerr", "pulse"])
         self.assertEqual(res1["skipped_disabled"], ["immich"])
 
         state_after = json.loads(state_file.read_text(encoding="utf-8"))
@@ -91,21 +91,22 @@ class ReconcileServeTests(unittest.TestCase):
         self.assertIn("alpha-host.tail99999.ts.net:8490", state_after["Web"])
         self.assertIn("alpha-host.tail99999.ts.net:8443", state_after["Web"])
         self.assertIn("alpha-host.tail99999.ts.net:8444", state_after["Web"])
+        self.assertIn("alpha-host.tail99999.ts.net:8446", state_after["Web"])
         self.assertNotIn("alpha-host.tail99999.ts.net:8445", state_after["Web"])
 
         # Never invoked 'serve reset'
         calls = calls_file.read_text(encoding="utf-8")
         self.assertNotIn("reset", calls)
 
-        # Second run: fully idempotent (0 applied, 2 unchanged)
+        # Second run: fully idempotent (0 applied, 3 unchanged)
         res2 = reconcile_serve.reconcile(REGISTRY_DEFAULT, tailscale_bin=str(mock_bin))
         self.assertEqual(res2["applied"], [])
-        self.assertEqual([u["name"] for u in res2["unchanged"]], ["jellyfin", "seerr"])
+        self.assertEqual([u["name"] for u in res2["unchanged"]], ["jellyfin", "seerr", "pulse"])
 
     def test_dry_run_makes_no_mutations(self) -> None:
         mock_bin, state_file, calls_file = _write_mock_tailscale(self.root, {})
         res = reconcile_serve.reconcile(REGISTRY_DEFAULT, tailscale_bin=str(mock_bin), dry_run=True)
-        self.assertEqual(len(res["applied"]), 2)
+        self.assertEqual(len(res["applied"]), 3)
         self.assertTrue(all(a["dry_run"] for a in res["applied"]))
         self.assertEqual(json.loads(state_file.read_text(encoding="utf-8")), {})
         self.assertNotIn("serve --bg", calls_file.read_text(encoding="utf-8"))

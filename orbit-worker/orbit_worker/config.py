@@ -55,6 +55,13 @@ class WorkerConfig:
     seerr_api_key: str = ""
     jellyfin_url: str = "http://alpha-prod-jellyfin:8096"
     jellyfin_api_key: str = ""
+    prowlarr_url: str = "http://alpha-prod-prowlarr:9696"
+    prowlarr_api_key: str = ""
+    gluetun_control_url: str = "http://alpha-prod-gluetun:8000"
+    releases_dir: Path = Path("/config/releases")
+
+    observability_fast_ttl_seconds: int = 5
+    observability_slow_ttl_seconds: int = 30
 
     poll_interval_seconds: int = 60
     stability_polls_required: int = 2
@@ -131,6 +138,18 @@ class WorkerConfig:
                 src.get("JELLYFIN_URL", "http://alpha-prod-jellyfin:8096"),
             ).rstrip("/"),
             jellyfin_api_key=src.get("JELLYFIN_API_KEY", "").strip(),
+            prowlarr_url=src.get("PROWLARR_URL", "http://alpha-prod-prowlarr:9696").rstrip("/"),
+            prowlarr_api_key=src.get("PROWLARR_API_KEY", "").strip(),
+            gluetun_control_url=src.get(
+                "GLUETUN_CONTROL_URL", "http://alpha-prod-gluetun:8000"
+            ).rstrip("/"),
+            releases_dir=Path(src.get("RELEASES_DIR", str(appdata_dir / "releases"))),
+            observability_fast_ttl_seconds=_parse_int(
+                src.get("OBSERVABILITY_FAST_TTL_SECONDS"), 5, minimum=1
+            ),
+            observability_slow_ttl_seconds=_parse_int(
+                src.get("OBSERVABILITY_SLOW_TTL_SECONDS"), 30, minimum=1
+            ),
             poll_interval_seconds=_parse_int(src.get("POLL_INTERVAL_SECONDS"), 60, minimum=1),
             stability_polls_required=_parse_int(
                 src.get("STABILITY_POLLS_REQUIRED"), 2, minimum=1

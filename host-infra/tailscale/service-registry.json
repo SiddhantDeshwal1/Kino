@@ -26,6 +26,14 @@
       "backend": "http://127.0.0.1:2283",
       "enabled": false,
       "notes": "Enable only when Immich is deployed on 127.0.0.1:2283"
+    },
+    {
+      "name": "pulse",
+      "owner": "host-infra",
+      "https_port": 8446,
+      "backend": "http://127.0.0.1:3000",
+      "enabled": true,
+      "notes": "Admin-only central hub, host telemetry, and Kino operations dashboard (/kino)"
     }
   ]
 }

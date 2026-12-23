@@ -18,7 +18,7 @@
     {
       "src": ["group:orbit-admins"],
       "dst": ["tag:private-apps-host"],
-      "ip": ["tcp:22"]
+      "ip": ["tcp:22", "tcp:3000", "tcp:8446"]
     }
   ]
 }

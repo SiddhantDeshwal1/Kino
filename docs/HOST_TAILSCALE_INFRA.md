@@ -35,7 +35,8 @@ Port `443` remains exclusively bound to **Caddy** for public HTTPS (WikiMe). Pri
 | **Jellyfin** | Alpha Orbit | `http://127.0.0.1:8096` | `8443` | Active |
 | **Seerr** | Alpha Orbit | `http://127.0.0.1:5055` | `8444` | Active |
 | **Immich** | Immich | `http://127.0.0.1:2283` | `8445` | Reserved (enable when deployed) |
-| **Future private apps** | Host | `127.0.0.1:<app-port>` | `8446–8499` | Reserved |
+| **Pulse Central Hub & Kino Ops** | Host Infra | `http://127.0.0.1:3000` | `8446` | Active (admin-only: `group:orbit-admins`) |
+| **Future private apps** | Host | `127.0.0.1:<app-port>` | `8447–8499` | Reserved |
 
 Source of truth: [service-registry.json](../host-infra/tailscale/service-registry.json).
 

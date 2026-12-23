@@ -12,12 +12,21 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 from . import __version__
-from .clients import ApiError, ArrClient, JellyfinClient, QBitClient, SeerrClient
+from .clients import (
+    ApiError,
+    ArrClient,
+    GluetunClient,
+    JellyfinClient,
+    ProwlarrClient,
+    QBitClient,
+    SeerrClient,
+)
 from .config import WorkerConfig
 from .db import StateStore
 from .expiry import RequestExpiryManager
 from .health import HealthServer
 from .importer import DownloadImporter
+from .observability import ObservabilityCollector
 from .retention import RetentionManager
 
 logger = logging.getLogger("orbit_worker")
@@ -62,6 +71,16 @@ class OrbitWorker:
             if config.jellyfin_api_key
             else None
         )
+        self.prowlarr = (
+            ProwlarrClient(config.prowlarr_url, config.prowlarr_api_key, timeout=config.http_timeout_seconds)
+            if config.prowlarr_api_key
+            else None
+        )
+        self.gluetun = (
+            GluetunClient(config.gluetun_control_url, timeout=min(5, config.http_timeout_seconds))
+            if config.gluetun_control_url
+            else None
+        )
 
         self.importer = DownloadImporter(
             config, self.store, self.qbit, self.radarr, self.sonarr
@@ -71,6 +90,17 @@ class OrbitWorker:
         )
         self.retention = RetentionManager(
             config, self.store, self.jellyfin, self.radarr, self.sonarr
+        )
+        self.observability = ObservabilityCollector(
+            config,
+            self.store,
+            self.qbit,
+            self.radarr,
+            self.sonarr,
+            self.prowlarr,
+            self.seerr,
+            self.jellyfin,
+            self.gluetun,
         )
         self._ready = False
         self._stop_event = threading.Event()
@@ -127,7 +157,10 @@ class OrbitWorker:
         signal.signal(signal.SIGINT, _handle_signal)
 
         health = HealthServer(
-            self.config.health_host, self.config.health_port, self.health_status
+            self.config.health_host,
+            self.config.health_port,
+            self.health_status,
+            self.observability.get_snapshot,
         )
         health.start()
         try:

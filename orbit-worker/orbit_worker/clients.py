@@ -144,6 +144,10 @@ class QBitClient:
         res = self._request_with_reauth("GET", path)
         return res if isinstance(res, list) else []
 
+    def get_transfer_info(self) -> Dict[str, Any]:
+        res = self._request_with_reauth("GET", "/api/v2/transfer/info")
+        return res if isinstance(res, dict) else {}
+
     def apply_post_import_policy(self, torrent_hash: str, policy: str) -> None:
         thash = torrent_hash.lower()
         if policy == "keep":
@@ -246,6 +250,14 @@ class ArrClient:
             return res
         return []
 
+    def list_quality_profiles(self) -> List[Dict[str, Any]]:
+        res = self._req("GET", "/api/v3/qualityprofile")
+        return res if isinstance(res, list) else []
+
+    def get_health(self) -> List[Dict[str, Any]]:
+        res = self._req("GET", "/api/v3/health")
+        return res if isinstance(res, list) else []
+
     # Radarr endpoints
     def list_movies(self) -> List[Dict[str, Any]]:
         res = self._req("GET", "/api/v3/movie")
@@ -337,6 +349,42 @@ class SeerrClient:
             return res["results"]
         return []
 
+    def list_recent_requests(self, take: int = 50) -> List[Dict[str, Any]]:
+        q = urllib.parse.urlencode({"take": take, "sort": "added"})
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/api/v1/request?{q}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        if isinstance(res, dict) and isinstance(res.get("results"), list):
+            return res["results"]
+        return []
+
+    def list_users(self, take: int = 100) -> List[Dict[str, Any]]:
+        q = urllib.parse.urlencode({"take": take})
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/api/v1/user?{q}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        if isinstance(res, dict) and isinstance(res.get("results"), list):
+            return res["results"]
+        return []
+
+    def get_status(self) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/api/v1/status",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
+
     def delete_request(self, request_id: int) -> None:
         _json_request(
             self._opener,
@@ -418,3 +466,65 @@ class JellyfinClient:
             headers=self._headers,
             timeout=self.timeout,
         )
+
+
+class ProwlarrClient:
+    """Read-only Prowlarr v1 API client for indexer health observability."""
+
+    def __init__(self, base_url: str, api_key: str, timeout: int = 15) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.timeout = timeout
+        self._opener = urllib.request.build_opener()
+
+    @property
+    def _headers(self) -> Dict[str, str]:
+        return {"X-Api-Key": self.api_key}
+
+    def _req(self, path: str) -> Any:
+        return _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}{path}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+
+    def list_indexers(self) -> List[Dict[str, Any]]:
+        res = self._req("/api/v1/indexer")
+        return res if isinstance(res, list) else []
+
+    def list_indexer_statuses(self) -> List[Dict[str, Any]]:
+        res = self._req("/api/v1/indexerstatus")
+        return res if isinstance(res, list) else []
+
+    def get_health(self) -> List[Dict[str, Any]]:
+        res = self._req("/api/v1/health")
+        return res if isinstance(res, list) else []
+
+
+class GluetunClient:
+    """Read-only Gluetun internal HTTP control server client."""
+
+    def __init__(self, base_url: str, timeout: int = 5) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._opener = urllib.request.build_opener()
+
+    def get_vpn_status(self) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/v1/vpn/status",
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
+
+    def get_public_ip(self) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/v1/publicip/ip",
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
