@@ -1,81 +1,52 @@
-# Alpha Orbit — Lean Private Streaming Service
+# Alpha Orbit
 
-Alpha Orbit is a rootless Podman Quadlet media streaming service for ARM64 Linux hosts (Oracle Cloud Infrastructure). Users request movies and series through Seerr with explicit quality profiles, stream through Jellyfin over a **shared host Tailscale Serve** HTTPS endpoint, and download titles for offline playback in compatible Jellyfin clients such as Streamyfin.
+Alpha Orbit is a private, self-hosted movie and TV streaming service. Request any movie or series from your phone or laptop, let it download and verify automatically in the background, and stream it—or save it for offline viewing—from anywhere.
 
-## Architecture
+## Features
 
-```mermaid
-flowchart LR
-    Phone["Phone on tailnet"] --> TS["Host tailscaled + Tailscale Serve"]
-    TS -->|HTTPS 8443| J["127.0.0.1:8096 Jellyfin"]
-    TS -->|HTTPS 8444| S["127.0.0.1:5055 Seerr"]
-    TS -->|HTTPS 8445| I["127.0.0.1:2283 future Immich"]
-    Internet -->|HTTPS 443| C["Existing Caddy → WikiMe"]
+- **Request Movies & Shows Easily**
+  Search for any movie or TV series and request it right from your browser or mobile app. Choose the quality profile you want—such as **Medium (720p)**, **High (1080p)**, or **Ultra 4K HDR**—so you balance quality and storage on every request.
 
-    S --> Arr["Radarr / Sonarr"]
-    Arr --> P["Prowlarr"]
-    Arr --> Q["qBittorrent → Gluetun VPN"]
-    Q --> W["orbit-worker validation"]
-    W --> Arr
-    Arr --> J
-```
+- **Stream Anywhere & Watch Offline**
+  Stream your library smoothly on mobile, tablet, or desktop, or download movies and episodes directly to your phone for offline playback on flights and commutes (with mobile clients like Streamyfin).
 
-### Separation of Host vs Orbit Services
+- **Private by Default**
+  Your media server is never exposed to the public internet. Only devices you invite to your private network can reach it, with automatic HTTPS and individual user accounts.
 
-- **Shared Host Infrastructure** (managed outside Orbit, see [HOST_TAILSCALE_INFRA.md](docs/HOST_TAILSCALE_INFRA.md)):
-  - System `tailscaled.service` + `tailscale-serve-reconcile.service` exposing private HTTPS ports (`8443` Jellyfin, `8444` Seerr, `8445` reserved for Immich, `8446–8499` reserved for future private apps).
-  - Existing Caddy on public `:443` (WikiMe).
-- **Orbit Containers** (rootless Podman Quadlets):
+- **Safe, Verified Downloads**
+  All download traffic stays behind a VPN with a built-in kill-switch. Before anything appears in your library, an automated check confirms the video is real, intact, and safe—filtering out broken or suspicious files automatically.
 
-| Service | Network Boundary | Loopback Port | Role |
-| --- | --- | --- | --- |
-| **Jellyfin** | `alpha_prod_default` | `127.0.0.1:8096` | Streams `/data/media` (**read-only**) & serves offline downloads (Streamyfin) |
-| **Seerr** | `alpha_prod_default` | `127.0.0.1:5055` | User-linked requests, requester identity, and quality profile selection |
-| **Gluetun** | `alpha_prod_internal` | `127.0.0.1:8081` (qBit UI) | VPN gateway with firewall kill-switch and tunnel health check |
-| **qBittorrent** | Gluetun netns | (via Gluetun `8081`) | BitTorrent client strictly confined to Gluetun's VPN namespace |
-| **Radarr / Sonarr** | `alpha_prod_internal` + `alpha_prod_default` | `127.0.0.1:7878`, `8989` | Movie & series automation, quality profiles (`Medium`, `High`, custom) |
-| **Prowlarr** | `alpha_prod_internal` | `127.0.0.1:9696` | Indexer management |
-| **`orbit-worker`** | `alpha_prod_internal` + `alpha_prod_default` | `127.0.0.1:8099` | Headless Python stdlib + SQLite + FFprobe validation, Arr import confirmation, 6h request expiry, and 5-day inactivity retention |
+- **Clean Request Queue**
+  If no matching release is found for a request within 6 hours, the request is automatically cancelled so dead searches don't pile up. Active downloads are never interrupted by this timeout.
 
-Optional: `alpha-prod-flaresolverr` is disabled by default and rendered only if `--enable-flaresolverr` / `ENABLE_FLARESOLVERR=true` is set for an indexer that requires it.
+- **Automatic Storage Cleanup**
+  To keep disk space free on compact cloud servers, newly added movies and episodes can be automatically removed after 5 days without playback—while protecting active viewers and leaving pre-existing library items untouched.
 
-## Storage Layout
+- **Hands-Off Reliability**
+  Services recover automatically after crashes or server reboots, and updates roll out automatically in the background with built-in health checks and rollback if anything fails.
 
-```text
-/data/
-  appdata/{jellyfin,seerr,radarr,sonarr,prowlarr,qbittorrent,gluetun,orbit-worker}/
-  downloads/{incomplete,complete/{movies,series},invalid}/
-  media/{movies,series}/
-  backups/
-```
+## How It Works
 
-## Quick Commands
-
-```bash
-# 1. Host inventory and non-destructive backup
-./scripts/inventory-and-backup.sh
-
-# 2. Preview shared host Tailscale Serve reconciliation (dry-run)
-python3 host-infra/tailscale/reconcile-serve.py --registry host-infra/tailscale/service-registry.json --dry-run
-
-# 3. Render & validate Orbit Quadlets (dry-run)
-./quadlets/install-quadlets.sh --render-only --render-dir /tmp/orbit-quadlets
-
-# 4. Run unit, integration, Serve reconciler, and mocked pull-deploy tests
-PYTHONPATH=orbit-worker python3 -m unittest discover -s orbit-worker/tests -v
-python3 -m unittest discover -s tests -v
-bash tests/test_pull_deploy.sh
-
-# 5. Run containerized ARM64 shadow test (real ffprobe, deletion disabled)
-./scripts/shadow-test.sh
-
-# 6. Configure Radarr/Sonarr quality profiles (dry-run first, then --apply)
-./scripts/configure-profiles.py --env-file .env
-./scripts/configure-profiles.py --env-file .env --apply
-```
+1. **Connect** your phone or laptop to the private network.
+2. **Request** a movie or series and pick a quality profile.
+3. **Wait a few minutes** while Alpha Orbit finds, downloads over VPN, verifies the media, and imports it into your library.
+4. **Watch** immediately or download it to your device for offline playback.
 
 ## Documentation
 
-- **[Shared Host Tailscale Infrastructure](docs/HOST_TAILSCALE_INFRA.md)**: system `tailscaled.service`, Serve reconciliation unit, private port registry (`8443–8499`), tailnet grants, and firewall rules.
-- **[Alpha Orbit Operations & Cutover Runbook](docs/RUNBOOK.md)**: Orbit setup, logs, backups, auto-deploy, rollback, profile maintenance, cutover sequence, and adding requester notifications later.
-- **[Engineering & CI Rules](rules.md)**: pre-commit checks and architectural invariants.
+For setup, architecture diagrams, server operations, and troubleshooting:
+
+- [Architecture & Media Pipeline](docs/ARCHITECTURE.md)
+- [Operations & Cutover Runbook](docs/RUNBOOK.md)
+- [OCI Deployment & Auto-Deploy](docs/OCI_DEPLOYMENT.md)
+- [Shared Host Tailscale Infrastructure](docs/HOST_TAILSCALE_INFRA.md)
+- [Credentials & Access](docs/CREDENTIALS.md)
+- [Engineering & CI Rules](rules.md)
+
+## Tech Stack
+
+- **Streaming & Requests:** Jellyfin, Seerr (with Streamyfin for mobile streaming & offline downloads)
+- **Media Automation & Downloads:** Radarr, Sonarr, Prowlarr, qBittorrent, Gluetun VPN
+- **Validation & Automation Worker:** Python 3 (standard library), SQLite, FFprobe
+- **Runtime & Private Networking:** Rootless Podman Quadlets, systemd, Tailscale Serve (Oracle Linux ARM64)
+- **CI/CD:** GitHub Actions, GitHub Container Registry (GHCR), digest-pinned pull deploys
