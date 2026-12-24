@@ -385,6 +385,71 @@ class SeerrClient:
         )
         return res if isinstance(res, dict) else {}
 
+    def import_from_jellyfin(self, jellyfin_user_ids: List[str]) -> List[Dict[str, Any]]:
+        res = _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/api/v1/user/import-from-jellyfin",
+            headers=self._headers,
+            payload={"jellyfinUserIds": jellyfin_user_ids},
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, list) else []
+
+    def get_user_main_settings(self, user_id: int) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/api/v1/user/{int(user_id)}/settings/main",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
+
+    def update_user_main_settings(self, user_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/api/v1/user/{int(user_id)}/settings/main",
+            headers=self._headers,
+            payload=payload,
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
+
+    def update_user_permissions(self, user_id: int, permissions: int) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/api/v1/user/{int(user_id)}/settings/permissions",
+            headers=self._headers,
+            payload={"permissions": int(permissions)},
+            timeout=self.timeout,
+        )
+        return res if isinstance(res, dict) else {}
+
+    def delete_user(self, user_id: int) -> None:
+        _json_request(
+            self._opener,
+            "DELETE",
+            f"{self.base_url}/api/v1/user/{int(user_id)}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+
+    def list_user_requests(self, user_id: int, take: int = 50) -> List[Dict[str, Any]]:
+        q = urllib.parse.urlencode({"take": take, "skip": 0})
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/api/v1/user/{int(user_id)}/requests?{q}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        if isinstance(res, dict) and isinstance(res.get("results"), list):
+            return res["results"]
+        return []
+
     def delete_request(self, request_id: int) -> None:
         _json_request(
             self._opener,
@@ -463,6 +528,60 @@ class JellyfinClient:
             self._opener,
             "POST",
             f"{self.base_url}/Library/Refresh",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+
+    def get_user(self, user_id: str) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "GET",
+            f"{self.base_url}/Users/{urllib.parse.quote(user_id)}",
+            headers=self._headers,
+            timeout=self.timeout,
+        )
+        if not isinstance(res, dict):
+            raise ApiError(f"Jellyfin GET /Users/{user_id} returned invalid payload")
+        return res
+
+    def create_user(self, name: str, password: str) -> Dict[str, Any]:
+        res = _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/Users/New",
+            headers=self._headers,
+            payload={"Name": name, "Password": password},
+            timeout=self.timeout,
+        )
+        if not isinstance(res, dict) or not res.get("Id"):
+            raise ApiError("Jellyfin POST /Users/New returned invalid user payload")
+        return res
+
+    def update_user_policy(self, user_id: str, policy: Dict[str, Any]) -> None:
+        _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/Users/{urllib.parse.quote(user_id)}/Policy",
+            headers=self._headers,
+            payload=policy,
+            timeout=self.timeout,
+        )
+
+    def set_user_password(self, user_id: str, new_password: str) -> None:
+        _json_request(
+            self._opener,
+            "POST",
+            f"{self.base_url}/Users/{urllib.parse.quote(user_id)}/Password",
+            headers=self._headers,
+            payload={"NewPw": new_password, "ResetPassword": False},
+            timeout=self.timeout,
+        )
+
+    def delete_user(self, user_id: str) -> None:
+        _json_request(
+            self._opener,
+            "DELETE",
+            f"{self.base_url}/Users/{urllib.parse.quote(user_id)}",
             headers=self._headers,
             timeout=self.timeout,
         )
