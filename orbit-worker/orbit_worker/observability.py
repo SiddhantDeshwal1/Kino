@@ -449,7 +449,9 @@ class ObservabilityCollector:
                             "display_name": u.get("displayName")
                             or u.get("jellyfinUsername")
                             or u.get("username"),
+                            "email": u.get("email"),
                             "user_type": u.get("userType"),
+                            "jellyfin_user_id": u.get("jellyfinUserId"),
                             "jellyfin_linked": bool(u.get("jellyfinUserId")),
                             "permissions_mask": perm_mask,
                             "permissions": decode_seerr_permissions(perm_mask),
@@ -833,6 +835,13 @@ class ObservabilityCollector:
             "upstreams": upstreams,
         }
 
+    def invalidate_cache(self) -> None:
+        with self._lock:
+            self._fast_cache = None
+            self._slow_cache = None
+            self._fast_fetched_at = 0.0
+            self._slow_fetched_at = 0.0
+
     def get_snapshot(self, *, force: bool = False) -> Dict[str, Any]:
         with self._lock:
             now = self.clock()
@@ -909,6 +918,10 @@ class ObservabilityCollector:
             "vpn_country": vpn["country"],
         }
 
+        from .user_admin import EDITABLE_SEERR_FLAGS, ROLE_PRESETS, merge_accounts
+
+        accounts = merge_accounts(slow["jellyfin_users"], slow["seerr_users"])
+
         return {
             "ts": now,
             "worker": {
@@ -951,6 +964,9 @@ class ObservabilityCollector:
                 "arr_health": slow["arr_health"],
             },
             "permissions": {
+                "accounts": accounts,
+                "presets": list(ROLE_PRESETS.values()),
+                "editable_seerr_flags": EDITABLE_SEERR_FLAGS,
                 "jellyfin_users": slow["jellyfin_users"],
                 "jellyfin_sessions": fast["jellyfin_sessions"],
                 "seerr_users": slow["seerr_users"],

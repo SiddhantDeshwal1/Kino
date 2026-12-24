@@ -28,6 +28,7 @@ from .health import HealthServer
 from .importer import DownloadImporter
 from .observability import ObservabilityCollector
 from .retention import RetentionManager
+from .user_admin import UserAdminManager
 
 logger = logging.getLogger("orbit_worker")
 
@@ -102,6 +103,15 @@ class OrbitWorker:
             self.jellyfin,
             self.gluetun,
         )
+        self.user_admin = UserAdminManager(
+            config,
+            self.store,
+            self.jellyfin,
+            self.seerr,
+            self.radarr,
+            self.sonarr,
+            on_mutate=self.observability.invalidate_cache,
+        )
         self._ready = False
         self._stop_event = threading.Event()
 
@@ -161,6 +171,7 @@ class OrbitWorker:
             self.config.health_port,
             self.health_status,
             self.observability.get_snapshot,
+            self.user_admin,
         )
         health.start()
         try:
